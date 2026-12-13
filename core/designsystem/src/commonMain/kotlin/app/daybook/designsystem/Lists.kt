@@ -28,18 +28,38 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.unit.dp
 
-/** Calls [onClick] with the pointer position on a secondary (right) click. */
+/**
+ * Opens a context menu: a right-click with a mouse, or a long press with a finger, the
+ * way touch screens ask for the same thing. A press that turns into a scroll is not one.
+ */
 fun Modifier.onSecondaryClick(onClick: (Offset) -> Unit): Modifier = pointerInput(onClick) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent()
-            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                val change = event.changes.first()
-                change.consume()
-                onClick(change.position)
-            }
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (currentEvent.buttons.isSecondaryPressed) {
+            down.consume()
+            onClick(down.position)
+            return@awaitEachGesture
+        }
+        if (down.type != PointerType.Touch) return@awaitEachGesture
+        var ended = false
+        withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            waitForUpOrCancellation()
+            ended = true
+        }
+        if (!ended) {
+            onClick(down.position)
+            // The rest of this touch belongs to the menu, not to the row beneath it.
+            do {
+                val event = awaitPointerEvent()
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
         }
     }
 }

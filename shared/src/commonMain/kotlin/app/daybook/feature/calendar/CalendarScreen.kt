@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -102,15 +103,21 @@ fun CalendarScreen(viewModel: CalendarViewModel = koinViewModel()) {
         val showGoTo = !compact || goToOpen
         LaunchedEffect(goToOpen) { if (goToOpen) goToFocus.requestFocus() }
         val openGoTo: () -> Unit = { if (showGoTo) goToFocus.requestFocus() else goToOpen = true }
+        // Seven columns don't fit a phone: it opens on the day. The week stays one tap away.
+        val phone = maxWidth < Dimension.phoneMaxWidth
+        var openedOnPhone by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(phone) {
+            if (phone && !openedOnPhone && state.view == CalendarView.Week) viewModel.setView(CalendarView.Day)
+            if (phone) openedOnPhone = true
+        }
         Row(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = Spacing.xl)) {
-                ScreenHeader(
-                    "Calendar",
-                    subtitle = state.title,
-                    trailing = {
-                        Navigator(state, viewModel, goToFocus, showGoTo, onDone = { goToOpen = false; gridFocus.requestFocus() })
-                    },
-                )
+            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = if (phone) Spacing.l else Spacing.xl)) {
+                val navigator = @Composable { modifier: Modifier ->
+                    Navigator(state, viewModel, goToFocus, showGoTo, onDone = { goToOpen = false; gridFocus.requestFocus() }, modifier, spread = phone)
+                }
+                // A phone header has no room beside the title: the navigator takes a line of its own.
+                ScreenHeader("Calendar", subtitle = state.title, trailing = if (phone) null else ({ navigator(Modifier) }))
+                if (phone) navigator(Modifier.fillMaxWidth().padding(bottom = Spacing.xs))
                 AddRow(state, viewModel, addText, { addText = it }, addFocus, onLeave = { gridFocus.requestFocus() })
                 Hairline()
                 AsyncContent(state.content, onRetry = viewModel::retry, modifier = Modifier.weight(1f)) { content ->
@@ -152,9 +159,17 @@ fun CalendarScreen(viewModel: CalendarViewModel = koinViewModel()) {
 
 /** Today, previous / next, a go-to field and the view switch. */
 @Composable
-private fun Navigator(state: CalendarUiState, viewModel: CalendarViewModel, goToFocus: FocusRequester, showGoTo: Boolean, onDone: () -> Unit) {
+private fun Navigator(
+    state: CalendarUiState,
+    viewModel: CalendarViewModel,
+    goToFocus: FocusRequester,
+    showGoTo: Boolean,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    spread: Boolean = false,
+) {
     var goTo by remember { mutableStateOf(TextFieldValue("")) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         if (showGoTo) TextField(
             value = goTo,
             onValueChange = { goTo = it },
@@ -173,7 +188,8 @@ private fun Navigator(state: CalendarUiState, viewModel: CalendarViewModel, goTo
         Button("Today", onClick = viewModel::goToToday, enabled = !state.showsToday)
         IconButton(Glyph.ChevronLeft, "Previous ${state.view.label.lowercase()}", onClick = { viewModel.step(-1) })
         IconButton(Glyph.ChevronRight, "Next ${state.view.label.lowercase()}", onClick = { viewModel.step(1) })
-        Spacer(Modifier.width(Spacing.xs))
+        // On its own line (phone), the view switcher goes to the far end.
+        Spacer(if (spread) Modifier.weight(1f) else Modifier.width(Spacing.xs))
         SegmentedControl(CalendarView.entries, state.view, viewModel::setView, label = { it.label })
     }
 }

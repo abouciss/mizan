@@ -5,3 +5,10 @@ build/
 *.iml
 local.properties
 .DS_Store
+
+# iOS app (iosApp/): the framework and resources fetched from CI, and xtool/SwiftPM output
+iosApp/Frameworks/
+iosApp/Resources/compose-resources/
+iosApp/.build/
+iosApp/xtool/
+iosApp/.swiftpm/

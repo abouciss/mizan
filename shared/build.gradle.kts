@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -10,7 +11,17 @@ plugins {
 kotlin {
     jvm { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
     // Compiled (not linked) on Linux to keep shared code iOS-compatible; see gradle.properties.
-    iosArm64()
+    // The iPhone build links the framework on macOS (CI) and packages the app with xtool:
+    // see iosApp/README.md. Dynamic, so the framework carries its own links (SQLite, UIKit…)
+    // and the Swift package needs no linker settings.
+    val xcf = XCFramework("Shared")
+    iosArm64 {
+        binaries.framework {
+            baseName = "Shared"
+            isStatic = false
+            xcf.add(this)
+        }
+    }
     iosSimulatorArm64()
 
     compilerOptions {
