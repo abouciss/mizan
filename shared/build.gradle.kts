@@ -19,6 +19,9 @@ kotlin {
         binaries.framework {
             baseName = "Shared"
             isStatic = false
+            // The SQLite driver (in :core:data) calls the system SQLite; SQLDelight adds this
+            // link only to frameworks of the module that applies its plugin.
+            linkerOpts("-lsqlite3")
             xcf.add(this)
         }
     }
