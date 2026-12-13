@@ -1,0 +1,340 @@
+package app.daybook.feature.plan
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.daybook.designsystem.AsyncContent
+import app.daybook.designsystem.Button
+import app.daybook.designsystem.CourseLabel
+import app.daybook.designsystem.CourseMark
+import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Dimension
+import app.daybook.designsystem.EmptyState
+import app.daybook.designsystem.Hairline
+import app.daybook.designsystem.ListRow
+import app.daybook.designsystem.ScreenHeader
+import app.daybook.designsystem.SectionHeader
+import app.daybook.designsystem.Spacing
+import app.daybook.designsystem.Text
+import app.daybook.designsystem.VerticalHairline
+import app.daybook.designsystem.courseColor
+import app.daybook.designsystem.floatingSurface
+import app.daybook.designsystem.valueOrNull
+import app.daybook.domain.formatDate
+import app.daybook.domain.formatDuration
+import app.daybook.domain.formatRelativeDate
+import app.daybook.domain.formatTime
+import app.daybook.domain.formatTimeRange
+import app.daybook.domain.planning.ItemPlan
+import app.daybook.domain.planning.PlanStatus
+import app.daybook.domain.planning.PlannedSession
+import app.daybook.domain.planning.WorkKind
+import app.daybook.domain.planning.formatDeadlineShort
+import app.daybook.feature.tasks.ActionNoticeHost
+import app.daybook.feature.tasks.handleUndoKey
+import kotlinx.datetime.daysUntil
+import org.koin.compose.viewmodel.koinViewModel
+
+private val SideBySideMinWidth = 840.dp
+private val PaneWidth = 320.dp
+/** Wide enough for "Tomorrow 17:00", the longest deadline label. */
+private val TimeColumn = 112.dp
+
+/**
+ * The study plan: each day's sessions, what needs attention, and why. Keyboard, while
+ * the list has focus: R replans from now, H opens study hours, Esc closes the pane.
+ */
+@Composable
+fun PlanScreen(viewModel: PlanViewModel = koinViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val listFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { listFocus.requestFocus() }
+    val paneOpen = state.showHours || state.selectedItem != null
+    val back = { listFocus.requestFocus(); Unit }
+
+    BoxWithConstraints(Modifier.fillMaxSize().onKeyEvent { handleUndoKey(it, viewModel.interactions.state.value, viewModel.interactions) }) {
+        val sideBySide = maxWidth >= SideBySideMinWidth
+        Row(Modifier.fillMaxSize()) {
+            // Same reading width as Today and Tasks; the pane sits right beside the list.
+            Column(Modifier.weight(1f, fill = false).widthIn(max = Dimension.contentMaxWidth).fillMaxHeight().padding(horizontal = Spacing.xl)) {
+                ScreenHeader(
+                    "Plan",
+                    subtitle = subtitle(state),
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            Button("Study hours", onClick = { viewModel.toggleHours() })
+                            Button("Replan", onClick = { viewModel.replan() })
+                        }
+                    },
+                )
+                Hairline()
+                AsyncContent(state.content, onRetry = viewModel::retry, modifier = Modifier.weight(1f)) { content ->
+                    PlanList(
+                        content,
+                        state,
+                        viewModel,
+                        Modifier
+                            .fillMaxSize()
+                            .focusRequester(listFocus)
+                            .focusable()
+                            .onKeyEvent { handlePlanKey(it, viewModel) },
+                    )
+                }
+            }
+            val ready = state.content.valueOrNull
+            if (sideBySide && paneOpen) {
+                VerticalHairline()
+                Pane(state, viewModel, back, Modifier.width(PaneWidth).fillMaxHeight())
+            } else if (sideBySide && ready != null && ready.days.isNotEmpty()) {
+                VerticalHairline()
+                PlanOverview(ready, state, Modifier.width(PaneWidth).fillMaxHeight())
+            }
+        }
+        if (!sideBySide && paneOpen) {
+            Pane(
+                state,
+                viewModel,
+                back,
+                Modifier.align(Alignment.TopEnd).padding(Spacing.l).width(PaneWidth).fillMaxHeight().floatingSurface(Daybook.colors),
+            )
+        }
+        ActionNoticeHost(state.notice, viewModel.interactions)
+    }
+}
+
+@Composable
+private fun Pane(state: PlanUiState, viewModel: PlanViewModel, onDone: () -> Unit, modifier: Modifier) {
+    val item = state.selectedItem
+    when {
+        item != null -> PlanItemDetails(item, state, viewModel, onDone, modifier)
+        state.showHours -> StudyHoursPane(state.preferences, viewModel, onDone, modifier)
+    }
+}
+
+private fun subtitle(state: PlanUiState): String? {
+    val content = (state.content as? app.daybook.designsystem.Async.Ready)?.value ?: return null
+    val plan = content.plan
+    if (plan.items.none { it.rank != null }) return null
+    val days = content.days.size
+    val parts = mutableListOf("${formatDuration(plan.plannedMinutes)} over $days ${if (days == 1) "day" else "days"}")
+    if (plan.shortMinutes > 0) parts += "${formatDuration(plan.shortMinutes)} short"
+    return parts.joinToString(" · ")
+}
+
+private fun handlePlanKey(event: KeyEvent, viewModel: PlanViewModel): Boolean {
+    if (event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isMetaPressed || event.isAltPressed) return false
+    when (event.key) {
+        Key.R -> viewModel.replan()
+        Key.H -> viewModel.toggleHours()
+        Key.Escape -> {
+            if (viewModel.state.value.selectedItemId != null) viewModel.select(null)
+            else if (viewModel.state.value.showHours) viewModel.toggleHours()
+            else return false
+        }
+        else -> return false
+    }
+    return true
+}
+
+@Composable
+private fun PlanList(content: PlanContent, state: PlanUiState, viewModel: PlanViewModel, modifier: Modifier) {
+    val today = state.today
+    LazyColumn(modifier, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = Spacing.xxl)) {
+        // With nothing planned there is nothing to explain; the empty state says what to do.
+        if (content.plan.items.isNotEmpty()) item(key = "why") { Why(content) }
+        if (content.plan.items.isEmpty()) {
+            item(key = "empty") {
+                EmptyState("Nothing to plan yet. Give an assignment or an exam an estimate, or a task a due date and an estimate.")
+            }
+        }
+        if (content.attention.isNotEmpty()) {
+            item(key = "attention-header") {
+                SectionHeader("Needs attention", detail = content.attention.size.toString(), color = Daybook.colors.danger, inset = false)
+            }
+            items(content.attention, key = { "attention:" + it.item.id }) { entry ->
+                ItemRow(entry, content, state, viewModel)
+            }
+        }
+        for (day in content.days) {
+            item(key = "day:${day.date}") {
+                // Today and tomorrow are named as well as dated.
+                val label = if (today.daysUntil(day.date) in 0..1) "${formatRelativeDate(day.date, today)} · ${formatDate(day.date, today)}" else formatDate(day.date, today)
+                SectionHeader(label, detail = formatDuration(day.minutes), inset = false)
+            }
+            items(day.sessions, key = { "session:" + it.key }) { session ->
+                SessionRow(session, content, state, viewModel)
+            }
+        }
+        if (content.onTrack.isNotEmpty()) {
+            item(key = "ontrack-header") { SectionHeader("On track", detail = content.onTrack.size.toString(), inset = false) }
+            items(content.onTrack, key = { "ontrack:" + it.item.id }) { entry -> ItemRow(entry, content, state, viewModel) }
+        }
+    }
+}
+
+/** The plan's reasons, as a short paragraph of lines. */
+@Composable
+private fun Why(content: PlanContent) {
+    Column(Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.s, top = Spacing.m, bottom = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+        for (line in content.explanation) Text(line, style = Daybook.type.caption, color = Daybook.colors.textSecondary, maxLines = 3)
+        Text("Planned at ${formatTime(content.plannedAt.time)}.", style = Daybook.type.caption, color = Daybook.colors.textTertiary)
+    }
+}
+
+@Composable
+private fun SessionRow(session: PlannedSession, content: PlanContent, state: PlanUiState, viewModel: PlanViewModel) {
+    val entry = content.item(session.itemId) ?: return
+    val colors = Daybook.colors
+    val past = session.end <= state.now
+    val current = !past && session.start <= state.now
+    val selected = state.selectedSessionKey == session.key
+    ListRow(
+        selected = selected,
+        onClick = { viewModel.select(session.itemId, session.key) },
+        trailing = {
+            KindWord(entry)
+            content.courseLabel(entry)?.let { CourseLabel(entry.item.courseId, it) }
+            if (session.parts > 1) {
+                Text("${session.part}/${session.parts}", Modifier.padding(start = Spacing.s), style = Daybook.type.numeric, color = colors.textTertiary)
+            }
+        },
+    ) {
+        Text(
+            formatTimeRange(session.start.time, session.end.time),
+            Modifier.width(TimeColumn),
+            style = Daybook.type.numeric,
+            color = when {
+                current -> colors.accent
+                past -> colors.textTertiary
+                else -> colors.textSecondary
+            },
+        )
+        Text(
+            entry.item.title,
+            Modifier.weight(1f),
+            color = if (past) colors.textTertiary else colors.textPrimary,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Exams say so in words, as on Today and the calendar; other kinds need no marker here. */
+@Composable
+private fun KindWord(entry: ItemPlan) {
+    if (entry.item.kind == WorkKind.Exam) Text("Exam", style = Daybook.type.label, color = Daybook.colors.textSecondary)
+}
+
+@Composable
+private fun ItemRow(entry: ItemPlan, content: PlanContent, state: PlanUiState, viewModel: PlanViewModel) {
+    val colors = Daybook.colors
+    val (status, danger) = statusText(entry)
+    ListRow(
+        selected = state.selectedItemId == entry.item.id && state.selectedSessionKey == null,
+        onClick = { viewModel.select(entry.item.id) },
+        trailing = {
+            KindWord(entry)
+            content.courseLabel(entry)?.let { CourseLabel(entry.item.courseId, it) }
+            Text(status, style = Daybook.type.caption, color = if (danger) colors.danger else colors.textTertiary)
+        },
+    ) {
+        Text(formatDeadlineShort(entry.item.deadline, state.today), Modifier.width(TimeColumn), style = Daybook.type.numeric, color = colors.textTertiary, maxLines = 1)
+        Text(entry.item.title, Modifier.weight(1f), maxLines = 1)
+    }
+}
+
+/**
+ * Beside the plan while nothing is selected: how full each day is against the daily
+ * limit, split by course, and how the planned time divides between courses.
+ */
+@Composable
+private fun PlanOverview(content: PlanContent, state: PlanUiState, modifier: Modifier) {
+    val colors = Daybook.colors
+    val limit = state.preferences.dailyLimitMinutes.coerceAtLeast(1)
+    fun courseOf(s: PlannedSession) = content.item(s.itemId)?.item?.courseId
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.xl)) {
+        SectionHeader("By day", detail = "limit ${formatDuration(limit)}", inset = false)
+        content.days.forEach { day ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 26.dp).padding(horizontal = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                Text(formatRelativeDate(day.date, state.today), Modifier.width(76.dp), style = Daybook.type.caption, color = colors.textSecondary)
+                // One segment per course, in its colour, on a track as long as the daily limit.
+                Row(Modifier.weight(1f).height(6.dp).background(colors.border.copy(alpha = 0.5f), RoundedCornerShape(1.dp))) {
+                    day.sessions.groupBy(::courseOf).forEach { (courseId, sessions) ->
+                        val share = sessions.sumOf { it.minutes }.toFloat() / maxOf(limit, day.minutes)
+                        Box(Modifier.weight(share).fillMaxHeight().background(courseColor(courseId) ?: colors.textTertiary))
+                    }
+                    val rest = 1f - day.minutes.toFloat() / maxOf(limit, day.minutes)
+                    if (rest > 0f) Spacer(Modifier.weight(rest))
+                }
+                Text(formatDuration(day.minutes), Modifier.width(56.dp), style = Daybook.type.numeric.copy(textAlign = TextAlign.End), color = colors.textSecondary)
+            }
+        }
+        SectionHeader("By course", inset = false, modifier = Modifier.padding(top = Spacing.l))
+        content.plan.sessions.groupBy(::courseOf).map { (courseId, s) -> courseId to s.sumOf { it.minutes } }
+            .sortedByDescending { it.second }
+            .forEach { (courseId, minutes) ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 26.dp).padding(horizontal = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(14.dp)) { CourseMark(courseId) }
+                    Text(courseId?.let { content.records.courses[it]?.name } ?: "No course", Modifier.weight(1f), style = Daybook.type.caption, color = colors.textPrimary)
+                    Text(formatDuration(minutes), style = Daybook.type.numeric, color = colors.textSecondary)
+                }
+            }
+    }
+}
+
+/** Short status for a row, and whether it is a problem. */
+internal fun statusText(entry: ItemPlan): Pair<String, Boolean> = when (entry.status) {
+    PlanStatus.Planned -> "${formatDuration(entry.plannedMinutes)} planned" to false
+    PlanStatus.Partial -> "${formatDuration(entry.shortMinutes)} short" to true
+    PlanStatus.NotPlanned -> "Doesn't fit" to true
+    PlanStatus.Overdue -> "Overdue" to true
+    PlanStatus.NoEstimate -> "No estimate" to false
+    PlanStatus.Done -> "All logged" to false
+}
+
+@Composable
+internal fun PaneTitle(text: String, sub: String?) {
+    Column(Modifier.fillMaxWidth().padding(bottom = Spacing.s)) {
+        Text(text, style = Daybook.type.heading)
+        sub?.let { Text(it, style = Daybook.type.caption, color = Daybook.colors.textTertiary) }
+    }
+    Hairline()
+    Spacer(Modifier.height(Spacing.s))
+}

@@ -1,13 +1,14 @@
 package app.daybook
 
 import androidx.compose.ui.window.ComposeUIViewController
-import app.daybook.core.appModule
-import app.daybook.core.platformModule
-import org.koin.core.context.startKoin
+import app.daybook.di.initKoin
 
-/** Entry point for the iOS host app (built on macOS; see the iOS milestone). */
+/**
+ * Entry point for the iOS host app (built on macOS; see the iOS milestone).
+ * The Swift side calls `MainViewControllerKt.doInitKoin()` once at launch.
+ */
 fun MainViewController() = ComposeUIViewController { App() }
 
-fun initKoin() {
-    startKoin { modules(platformModule(), appModule) }
+fun doInitKoin() {
+    initKoin()
 }

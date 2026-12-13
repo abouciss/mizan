@@ -1,0 +1,17 @@
+-- A recurring task's rule. Occurrences are ordinary task rows pointing here;
+-- the series itself holds no task content, so it can't fall out of step with them.
+CREATE TABLE task_series (
+    id TEXT NOT NULL PRIMARY KEY,
+    -- Daily, Weekly, Monthly or Yearly.
+    frequency TEXT NOT NULL,
+    repeat_interval INTEGER NOT NULL,
+    -- ISO weekday numbers, comma-separated ("1,4"); empty for the start's weekday.
+    weekdays TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    until_date TEXT,
+    created_at INTEGER NOT NULL
+);
+
+-- OR IGNORE: restoring a deleted occurrence re-inserts its series only if missing.
+insert:
+INSERT OR IGNORE INTO task_series VALUES ?;

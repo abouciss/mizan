@@ -1,0 +1,32 @@
+-- An occurrence of a repeating event changed or cancelled on its own, keyed by the
+-- date its series scheduled it for. Cancelled rows carry nothing else. Otherwise a
+-- NULL column follows the series; an empty location or notes removes the value for
+-- this occurrence. A non-NULL date means the occurrence was moved, to that date and
+-- those times (no start_minute: all day).
+CREATE TABLE event_exception (
+    event_id TEXT NOT NULL REFERENCES calendar_event(id) ON DELETE CASCADE,
+    occurrence_date TEXT NOT NULL,
+    cancelled INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    title TEXT,
+    date TEXT,
+    start_minute INTEGER,
+    end_minute INTEGER,
+    location TEXT,
+    notes TEXT,
+    PRIMARY KEY (event_id, occurrence_date)
+);
+
+CREATE INDEX event_exception_date ON event_exception(date);
+
+selectForEvents:
+SELECT * FROM event_exception WHERE event_id IN ?;
+
+selectForEvent:
+SELECT * FROM event_exception WHERE event_id = ? ORDER BY occurrence_date;
+
+insert:
+INSERT INTO event_exception(event_id, occurrence_date, cancelled, title, date, start_minute, end_minute, location, notes)
+VALUES ?;
+
+deleteForEvent:
+DELETE FROM event_exception WHERE event_id = ?;

@@ -1,0 +1,59 @@
+-- due_time is minutes after midnight; NULL means "by the end of the day".
+-- estimate_minutes and priority (Priority.level) feed the study planner.
+CREATE TABLE assignment (
+    id TEXT NOT NULL PRIMARY KEY,
+    course_id TEXT NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    due_date TEXT NOT NULL,
+    due_time INTEGER,
+    notes TEXT,
+    submitted_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    estimate_minutes INTEGER,
+    priority INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX assignment_course ON assignment(course_id);
+CREATE INDEX assignment_open ON assignment(submitted_at, due_date);
+
+selectOpen:
+SELECT assignment.* FROM assignment
+JOIN course ON course.id = assignment.course_id
+WHERE assignment.submitted_at IS NULL AND course.archived = 0
+ORDER BY assignment.due_date, assignment.due_time IS NULL, assignment.due_time, assignment.created_at, assignment.id;
+
+selectForCourse:
+SELECT * FROM assignment
+WHERE course_id = ?
+ORDER BY submitted_at IS NOT NULL, due_date, due_time IS NULL, due_time, created_at, id;
+
+selectDueBetween:
+SELECT assignment.* FROM assignment
+JOIN course ON course.id = assignment.course_id
+WHERE assignment.due_date BETWEEN :from AND :to AND course.archived = 0
+ORDER BY assignment.due_date, assignment.due_time IS NULL, assignment.due_time, assignment.created_at, assignment.id;
+
+selectSubmittedSince:
+SELECT * FROM assignment
+WHERE submitted_at >= :since
+ORDER BY submitted_at;
+
+selectById:
+SELECT * FROM assignment WHERE id = ?;
+
+insert:
+INSERT INTO assignment(id, course_id, title, due_date, due_time, notes, submitted_at, created_at, updated_at, estimate_minutes, priority)
+VALUES (:id, :course_id, :title, :due_date, :due_time, :notes, :submitted_at, :created_at, :updated_at, :estimate_minutes, :priority);
+
+update:
+UPDATE assignment
+SET course_id = :course_id, title = :title, due_date = :due_date, due_time = :due_time, notes = :notes,
+    estimate_minutes = :estimate_minutes, priority = :priority, updated_at = :updated_at
+WHERE id = :id;
+
+setSubmittedAt:
+UPDATE assignment SET submitted_at = :submitted_at, updated_at = :updated_at WHERE id = :id;
+
+delete:
+DELETE FROM assignment WHERE id = ?;

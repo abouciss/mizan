@@ -1,10 +1,18 @@
 package app.daybook.feature.tasks
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -12,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,127 +29,236 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.daybook.designsystem.AppShortcuts
 import app.daybook.designsystem.AsyncContent
-import app.daybook.designsystem.Checkbox
-import app.daybook.designsystem.ContextMenu
+import app.daybook.designsystem.Button
+import app.daybook.designsystem.CourseMark
 import app.daybook.designsystem.Daybook
 import app.daybook.designsystem.Dimension
 import app.daybook.designsystem.EmptyState
 import app.daybook.designsystem.Hairline
-import app.daybook.designsystem.ListRow
+import app.daybook.designsystem.ListLeadingWidth
+import app.daybook.designsystem.MenuButton
 import app.daybook.designsystem.MenuEntry
-import app.daybook.designsystem.Notice
 import app.daybook.designsystem.ScreenHeader
 import app.daybook.designsystem.SectionHeader
+import app.daybook.designsystem.SegmentedControl
 import app.daybook.designsystem.Spacing
 import app.daybook.designsystem.Text
-import app.daybook.designsystem.TextField
-import app.daybook.domain.formatEditableDate
-import app.daybook.domain.formatLongDate
-import kotlinx.datetime.LocalDate
+import app.daybook.designsystem.VerticalHairline
+import app.daybook.designsystem.floatingSurface
+import app.daybook.domain.CourseFilter
+import app.daybook.domain.StatusFilter
+import app.daybook.domain.TaskSort
+import app.daybook.domain.formatDuration
+import app.daybook.domain.model.Priority
 import org.koin.compose.viewmodel.koinViewModel
+
+/**
+ * Below this width the details pane floats over the list instead of sitting beside
+ * it. The default window (1100 wide, less the sidebar) is just above it.
+ */
+private val SideBySideMinWidth = 840.dp
+private val DetailsWidth = 320.dp
 
 @Composable
 fun TasksScreen(viewModel: TasksViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val interactions = viewModel.interactions
     val listFocus = remember { FocusRequester() }
+    // Narrow windows: the floating pane is opened on request only, never by default.
+    var overlayOpen by remember { mutableStateOf(false) }
 
-    Box(
-        Modifier.fillMaxSize().onKeyEvent { event ->
-            if (AppShortcuts.Undo.matches(event) && state.notice?.undoable == true) {
-                viewModel.undo(); true
-            } else false
-        },
-    ) {
-        Column(Modifier.widthIn(max = Dimension.contentMaxWidth).fillMaxSize().padding(horizontal = Spacing.xxl)) {
-            ScreenHeader("Tasks", subtitle = formatLongDate(state.today))
-            AddTaskRow(
-                today = state.today,
-                onAdd = viewModel::add,
-                onLeave = {
-                    if (state.selectedId == null) viewModel.moveSelection(1)
-                    listFocus.requestFocus()
-                },
-            )
-            Hairline()
-            AsyncContent(state.rows, onRetry = viewModel::retry, modifier = Modifier.weight(1f)) { rows ->
-                if (rows.isEmpty()) {
-                    EmptyState("No tasks.", hint = AppShortcuts.NewTask, hintLabel = "Add one above, or press")
-                } else {
-                    TaskList(rows, state, viewModel, listFocus)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sideBySide = maxWidth >= SideBySideMinWidth
+        // No empty pane waiting for a selection: it appears when there is something to show.
+        val showDetails = state.selectedTask != null && if (sideBySide) state.detailsOpen else overlayOpen
+        val toggleDetails = { if (sideBySide) viewModel.toggleDetails() else overlayOpen = !overlayOpen }
+        val openDetails = { if (sideBySide) viewModel.openDetails() else overlayOpen = true }
+
+        Row(
+            Modifier.fillMaxSize().onKeyEvent { event ->
+                when {
+                    AppShortcuts.ToggleDetails.matches(event) -> { toggleDetails(); true }
+                    else -> handleUndoKey(event, state.interaction, interactions)
+                }
+            },
+        ) {
+            // The list keeps its reading width; the pane sits right beside it, not at the window's edge.
+            Column(Modifier.weight(1f, fill = false).fillMaxHeight()) {
+                Column(Modifier.widthIn(max = Dimension.contentMaxWidth).fillMaxSize().padding(horizontal = Spacing.xl)) {
+                    ScreenHeader("Tasks", subtitle = state.summary)
+                    FilterBar(state, viewModel)
+                    AddTaskRow(
+                        today = state.today,
+                        onAdd = viewModel::add,
+                        courses = state.courses,
+                        onLeave = {
+                            if (state.selectedId == null) interactions.moveSelection(1)
+                            listFocus.requestFocus()
+                        },
+                    )
+                    Hairline()
+                    AsyncContent(state.rows, onRetry = viewModel::retry, modifier = Modifier.weight(1f)) { rows ->
+                        if (rows.isEmpty()) EmptyTasks(state, viewModel) else TaskList(rows, state, viewModel, listFocus, openDetails)
+                    }
                 }
             }
+            if (sideBySide && showDetails) {
+                VerticalHairline()
+                DetailsPane(state, interactions, onDone = { listFocus.requestFocus() }, Modifier.width(DetailsWidth).fillMaxHeight())
+            } else if (sideBySide && state.workload.isNotEmpty()) {
+                VerticalHairline()
+                WorkloadPane(state, viewModel, Modifier.width(DetailsWidth).fillMaxHeight())
+            }
         }
-
-        state.notice?.let { notice ->
-            Notice(
-                message = notice.message,
-                isError = notice is TaskNotice.Error,
-                actionLabel = if (notice.undoable) "Undo" else null,
-                actionShortcut = AppShortcuts.Undo,
-                onAction = viewModel::undo,
-                onDismiss = viewModel::dismissNotice,
-                modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.l),
+        if (!sideBySide && showDetails) {
+            DetailsPane(
+                state,
+                interactions,
+                onDone = { overlayOpen = false; listFocus.requestFocus() },
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(Spacing.l)
+                    .width(DetailsWidth)
+                    .fillMaxHeight()
+                    .floatingSurface(Daybook.colors),
             )
         }
+        ActionNoticeHost(state.notice, interactions)
     }
 }
 
+/** Status, course and priority filters, and grouping at the end, in one quiet line. */
 @Composable
-private fun AddTaskRow(today: LocalDate, onAdd: (String) -> Boolean, onLeave: () -> Unit) {
-    var text by remember { mutableStateOf(TextFieldValue("")) }
-    val preview = describeDraftDate(text.text, today)
-    ListRow {
-        TextField(
-            value = text,
-            onValueChange = { text = it },
-            placeholder = "Add a task, e.g. “Essay draft fri”",
-            bare = true,
-            onSubmit = { if (onAdd(text.text)) text = TextFieldValue("") },
-            onCancel = { text = TextFieldValue(""); onLeave() },
-            modifier = Modifier.weight(1f).onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) { onLeave(); true } else false
+private fun FilterBar(state: TasksUiState, viewModel: TasksViewModel) {
+    val filter = state.filter
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        SegmentedControl(StatusFilter.entries, filter.status, viewModel::setStatus, label = { it.label })
+        Spacer(Modifier.width(Spacing.s))
+        val courseLabel = when (val c = filter.course) {
+            CourseFilter.Any -> "Any"
+            CourseFilter.NoCourse -> "None"
+            is CourseFilter.Only -> state.courseNames[c.courseId] ?: "Any"
+        }
+        MenuButton(
+            label = "Course",
+            value = courseLabel,
+            highlighted = filter.course != CourseFilter.Any,
+            entries = buildList {
+                add(MenuEntry.Item("Any course", checked = filter.course == CourseFilter.Any) { viewModel.setCourseFilter(CourseFilter.Any) })
+                add(MenuEntry.Item("No course", checked = filter.course == CourseFilter.NoCourse) { viewModel.setCourseFilter(CourseFilter.NoCourse) })
+                if (state.courses.isNotEmpty()) add(MenuEntry.Separator)
+                state.courses.forEach { course ->
+                    val option = CourseFilter.Only(course.id)
+                    add(MenuEntry.Item(course.name, checked = filter.course == option) { viewModel.setCourseFilter(option) })
+                }
             },
         )
-        if (preview != null) {
-            Text(preview, Modifier.padding(start = Spacing.m), style = Daybook.type.numeric, color = Daybook.colors.accent)
+        MenuButton(
+            label = "Priority",
+            value = if (filter.minPriority == Priority.None) "Any" else "${filter.minPriority.label}+".replace("High+", "High"),
+            highlighted = filter.minPriority != Priority.None,
+            entries = Priority.entries.map { p ->
+                val label = when (p) {
+                    Priority.None -> "Any priority"
+                    Priority.High -> "High only"
+                    else -> "${p.label} and above"
+                }
+                MenuEntry.Item(label, checked = filter.minPriority == p) { viewModel.setMinPriority(p) }
+            },
+        )
+        Spacer(Modifier.weight(1f))
+        GroupByMenu(state, viewModel)
+    }
+}
+
+@Composable
+private fun GroupByMenu(state: TasksUiState, viewModel: TasksViewModel) {
+    MenuButton(
+        label = "Group by",
+        value = state.sort.label,
+        entries = TaskSort.entries.map { sort ->
+            MenuEntry.Item(sort.label, checked = state.sort == sort) { viewModel.setSort(sort) }
+        },
+    )
+}
+
+@Composable
+private fun EmptyTasks(state: TasksUiState, viewModel: TasksViewModel) {
+    val narrowed = state.filter.course != CourseFilter.Any || state.filter.minPriority != Priority.None
+    when {
+        narrowed -> EmptyState("No tasks match these filters.") { Button("Clear filters", onClick = viewModel::clearFilters) }
+        state.filter.status == StatusFilter.Completed -> EmptyState("Nothing completed yet.")
+        else -> EmptyState("No open tasks.")
+    }
+}
+
+/**
+ * Beside the list while no task is selected: the open work in the list by course.
+ * Choosing a course filters the list to it.
+ */
+@Composable
+private fun WorkloadPane(state: TasksUiState, viewModel: TasksViewModel, modifier: Modifier) {
+    val colors = Daybook.colors
+    Column(modifier.padding(horizontal = Spacing.l, vertical = Spacing.xl)) {
+        SectionHeader("By course", inset = false)
+        state.workload.forEach { load ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Dimension.rowHeight + Spacing.m)
+                    .clickable(role = Role.Button) {
+                        viewModel.setCourseFilter(load.courseId?.let { CourseFilter.Only(it) } ?: CourseFilter.NoCourse)
+                    }
+                    .padding(horizontal = Spacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(14.dp)) { CourseMark(load.courseId) }
+                Column(Modifier.weight(1f)) {
+                    Text(load.name, color = colors.textPrimary)
+                    Text(
+                        listOfNotNull(
+                            if (load.open == 1) "1 open" else "${load.open} open",
+                            load.overdue.takeIf { it > 0 }?.let { "$it overdue" },
+                            load.nextDue?.let { "next due $it" },
+                        ).joinToString(" · "),
+                        style = Daybook.type.caption,
+                        color = if (load.overdue > 0) colors.danger else colors.textTertiary,
+                    )
+                }
+                if (load.estimateMinutes > 0) Text(formatDuration(load.estimateMinutes), style = Daybook.type.numeric, color = colors.textSecondary)
+            }
         }
     }
 }
 
 @Composable
-private fun TaskList(rows: List<TaskListRow>, state: TasksUiState, viewModel: TasksViewModel, focus: FocusRequester) {
+private fun DetailsPane(state: TasksUiState, interactions: TaskInteractions, onDone: () -> Unit, modifier: Modifier) {
+    val task = state.selectedTask ?: return
+    TaskDetails(task, state.today, state.courses, state.courseNames, interactions, onDone, modifier)
+}
+
+@Composable
+private fun TaskList(
+    rows: List<TaskListRow>,
+    state: TasksUiState,
+    viewModel: TasksViewModel,
+    focus: FocusRequester,
+    onOpenDetails: () -> Unit,
+) {
+    val interactions = viewModel.interactions
     val listState = rememberLazyListState()
     var listFocused by remember { mutableStateOf(false) }
-
-    // Keep the keyboard selection on screen.
-    LaunchedEffect(state.selectedId, rows) {
-        val index = rows.indexOfFirst { it.key == state.selectedId }
-        if (index < 0) return@LaunchedEffect
-        val visible = listState.layoutInfo.visibleItemsInfo
-        val fullyVisible = visible.any {
-            it.index == index && it.offset >= 0 && it.offset + it.size <= listState.layoutInfo.viewportEndOffset
-        }
-        if (!fullyVisible) listState.animateScrollToItem((index - 2).coerceAtLeast(0))
-    }
+    KeepSelectionVisible(listState, rows.map { it.key }, state.selectedId)
 
     LazyColumn(
         state = listState,
@@ -151,169 +267,38 @@ private fun TaskList(rows: List<TaskListRow>, state: TasksUiState, viewModel: Ta
             .focusRequester(focus)
             .onFocusChanged { listFocused = it.hasFocus }
             .focusable()
-            .onKeyEvent { handleListKey(it, state, viewModel) },
+            .onKeyEvent { handleTaskListKey(it, state.interaction, interactions) },
     ) {
         items(rows, key = { it.key }) { row ->
             when (row) {
                 is TaskListRow.Header -> SectionHeader(
                     title = row.title,
-                    count = row.count,
+                    detail = row.count.toString(),
                     color = if (row.emphasis) Daybook.colors.danger else Daybook.colors.textTertiary,
-                    expanded = row.expanded,
-                    onToggle = if (row.expanded != null) viewModel::toggleShowCompleted else null,
+                    leading = row.courseId?.let { id -> { CourseMark(id) } },
                     modifier = Modifier.animateItem(),
                 )
                 is TaskListRow.Item -> Box(Modifier.animateItem()) {
                     if (row.task.id == state.editingId) {
-                        TaskEditRow(
-                            row = row,
-                            today = state.today,
-                            onCommit = { title, due -> viewModel.commitEdit(row.task.id, title, due) },
-                            onCancel = { viewModel.cancelEdit(); focus.requestFocus() },
-                        )
+                        TaskEditRow(row.task, state.today, interactions, onDone = { focus.requestFocus() })
                     } else {
                         TaskRow(
-                            row = row,
+                            row = row.row,
                             selected = row.task.id == state.selectedId,
                             listFocused = listFocused,
-                            viewModel = viewModel,
+                            interactions = interactions,
                             onFocusList = { focus.requestFocus() },
+                            onOpenDetails = { interactions.select(row.task.id); onOpenDetails() },
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-private fun handleListKey(event: KeyEvent, state: TasksUiState, viewModel: TasksViewModel): Boolean {
-    if (event.type != KeyEventType.KeyDown || state.editingId != null) return false
-    if (event.isCtrlPressed || event.isMetaPressed || event.isAltPressed) return false
-    val selected = state.selectedId
-    when (event.key) {
-        Key.DirectionDown, Key.J -> viewModel.moveSelection(1)
-        Key.DirectionUp, Key.K -> viewModel.moveSelection(-1)
-        Key.Spacebar -> selected?.let(viewModel::toggleCompleted) ?: return false
-        Key.Enter, Key.NumPadEnter -> selected?.let(viewModel::startEdit) ?: return false
-        Key.Delete, Key.Backspace -> selected?.let(viewModel::delete) ?: return false
-        Key.Escape -> if (selected != null) viewModel.select(null) else return false
-        else -> return false
-    }
-    return true
-}
-
-@Composable
-private fun TaskRow(
-    row: TaskListRow.Item,
-    selected: Boolean,
-    listFocused: Boolean,
-    viewModel: TasksViewModel,
-    onFocusList: () -> Unit,
-) {
-    val colors = Daybook.colors
-    val task = row.task
-    var menuAt by remember { mutableStateOf<Offset?>(null) }
-
-    ListRow(
-        selected = selected,
-        listFocused = listFocused,
-        onClick = { viewModel.select(task.id); onFocusList() },
-        onDoubleClick = { viewModel.startEdit(task.id) },
-        onContextMenu = { position -> viewModel.select(task.id); menuAt = position },
-        leading = { Checkbox(task.isCompleted, onCheckedChange = { viewModel.toggleCompleted(task.id) }) },
-        trailing = row.dueLabel?.let { label ->
-            {
-                Text(
-                    label,
-                    style = Daybook.type.numeric,
-                    color = when {
-                        task.isCompleted -> colors.textTertiary
-                        row.overdue -> colors.danger
-                        else -> colors.textSecondary
-                    },
+                is TaskListRow.Note -> Text(
+                    row.text,
+                    Modifier.heightIn(min = Dimension.rowHeight).padding(start = Spacing.s + ListLeadingWidth, top = Spacing.s),
+                    style = Daybook.type.caption,
+                    color = Daybook.colors.textTertiary,
                 )
             }
-        },
-    ) {
-        Text(
-            task.title,
-            style = if (task.isCompleted) Daybook.type.body.copy(textDecoration = TextDecoration.LineThrough) else Daybook.type.body,
-            color = if (task.isCompleted) colors.textTertiary else colors.textPrimary,
-        )
-    }
-
-    menuAt?.let { position ->
-        ContextMenu(position, taskMenu(row, viewModel), onDismiss = { menuAt = null; onFocusList() })
-    }
-}
-
-private fun taskMenu(row: TaskListRow.Item, viewModel: TasksViewModel): List<MenuEntry> {
-    val task = row.task
-    return buildList {
-        add(MenuEntry.Item("Edit", AppShortcuts.Edit) { viewModel.startEdit(task.id) })
-        add(
-            MenuEntry.Item(if (task.isCompleted) "Mark as not done" else "Mark as done", AppShortcuts.Complete) {
-                viewModel.toggleCompleted(task.id)
-            },
-        )
-        if (!task.isCompleted) {
-            add(MenuEntry.Separator)
-            DuePreset.entries
-                .filter { it != DuePreset.None || task.dueDate != null }
-                .forEach { preset -> add(MenuEntry.Item(preset.label) { viewModel.setDue(task.id, preset) }) }
         }
-        add(MenuEntry.Separator)
-        add(MenuEntry.Item("Delete", AppShortcuts.Delete, destructive = true) { viewModel.delete(task.id) })
-    }
-}
-
-@Composable
-private fun TaskEditRow(
-    row: TaskListRow.Item,
-    today: LocalDate,
-    onCommit: (title: String, due: String) -> Unit,
-    onCancel: () -> Unit,
-) {
-    val task = row.task
-    var title by remember { mutableStateOf(TextFieldValue(task.title, TextRange(task.title.length))) }
-    var due by remember {
-        val text = task.dueDate?.let(::formatEditableDate).orEmpty()
-        mutableStateOf(TextFieldValue(text, TextRange(text.length)))
-    }
-    val titleFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { titleFocus.requestFocus() }
-    val preview = describeDateInput(due.text, today)
-    val commit = { onCommit(title.text, due.text) }
-
-    ListRow(
-        selected = true,
-        listFocused = true,
-        leading = { Checkbox(task.isCompleted, onCheckedChange = {}) },
-    ) {
-        TextField(
-            value = title,
-            onValueChange = { title = it },
-            bare = true,
-            onSubmit = commit,
-            onCancel = onCancel,
-            modifier = Modifier.weight(1f).focusRequester(titleFocus),
-        )
-        TextField(
-            value = due,
-            onValueChange = { due = it },
-            placeholder = "No date",
-            bare = true,
-            style = Daybook.type.numeric.copy(textAlign = TextAlign.End),
-            textColor = Daybook.colors.textSecondary,
-            onSubmit = commit,
-            onCancel = onCancel,
-            modifier = Modifier.width(110.dp).padding(start = Spacing.m),
-        )
-        Text(
-            preview?.label.orEmpty(),
-            Modifier.width(96.dp).padding(start = Spacing.m),
-            style = Daybook.type.numeric,
-            color = if (preview?.valid == false) Daybook.colors.danger else Daybook.colors.accent,
-        )
     }
 }

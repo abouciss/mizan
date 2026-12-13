@@ -1,0 +1,33 @@
+-- Version 3 -> 4: full tasks. Description, time, course, estimate, subtasks and
+-- recurring series.
+
+CREATE TABLE task_series (
+    id TEXT NOT NULL PRIMARY KEY,
+    frequency TEXT NOT NULL,
+    repeat_interval INTEGER NOT NULL,
+    weekdays TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    until_date TEXT,
+    created_at INTEGER NOT NULL
+);
+
+ALTER TABLE task ADD COLUMN description TEXT;
+ALTER TABLE task ADD COLUMN due_time INTEGER;
+ALTER TABLE task ADD COLUMN course_id TEXT REFERENCES course(id) ON DELETE SET NULL;
+ALTER TABLE task ADD COLUMN estimate_minutes INTEGER;
+ALTER TABLE task ADD COLUMN series_id TEXT REFERENCES task_series(id) ON DELETE SET NULL;
+ALTER TABLE task ADD COLUMN occurrence_date TEXT;
+
+CREATE INDEX task_course ON task(course_id);
+
+CREATE UNIQUE INDEX task_occurrence ON task(series_id, occurrence_date);
+
+CREATE TABLE subtask (
+    id TEXT NOT NULL PRIMARY KEY,
+    task_id TEXT NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    position INTEGER NOT NULL
+);
+
+CREATE INDEX subtask_task ON subtask(task_id, position);

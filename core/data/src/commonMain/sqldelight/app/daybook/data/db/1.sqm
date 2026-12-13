@@ -1,0 +1,63 @@
+-- Version 1 -> 2: courses, assignments, calendar events and study sessions.
+
+CREATE TABLE course (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    code TEXT,
+    instructor TEXT,
+    archived INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE assignment (
+    id TEXT NOT NULL PRIMARY KEY,
+    course_id TEXT NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    due_date TEXT NOT NULL,
+    due_time INTEGER,
+    notes TEXT,
+    submitted_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX assignment_course ON assignment(course_id);
+
+CREATE INDEX assignment_open ON assignment(submitted_at, due_date);
+
+CREATE TABLE calendar_event (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    course_id TEXT REFERENCES course(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    start_minute INTEGER,
+    end_minute INTEGER,
+    location TEXT,
+    repeat_weekly INTEGER NOT NULL DEFAULT 0,
+    repeat_until TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX calendar_event_date ON calendar_event(date);
+
+CREATE INDEX calendar_event_course ON calendar_event(course_id);
+
+CREATE TABLE study_session (
+    id TEXT NOT NULL PRIMARY KEY,
+    course_id TEXT REFERENCES course(id) ON DELETE SET NULL,
+    assignment_id TEXT REFERENCES assignment(id) ON DELETE SET NULL,
+    date TEXT NOT NULL,
+    start_minute INTEGER,
+    planned_minutes INTEGER NOT NULL,
+    logged_minutes INTEGER,
+    notes TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX study_session_date ON study_session(date);
+
+CREATE INDEX study_session_course ON study_session(course_id);

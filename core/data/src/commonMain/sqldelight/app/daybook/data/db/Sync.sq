@@ -1,0 +1,133 @@
+-- Sync bookkeeping. Only the sync client (app.daybook.data.sync) uses these tables.
+
+-- Local changes the server hasn't accepted yet: one row per changed record, written by
+-- triggers in the same transaction as the change, so no change can be missed.
+-- generation counts local changes. When a change is sent, the exact mutation (id, base
+-- version, data) is kept in the sent_* columns and re-sent unchanged until the server
+-- answers, so a retry after a lost response is recognised as a duplicate.
+CREATE TABLE sync_outbox (
+    entity TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    generation INTEGER NOT NULL DEFAULT 1,
+    mutation_id TEXT,
+    sent_generation INTEGER,
+    sent_base_version INTEGER,
+    sent_deleted INTEGER AS kotlin.Boolean,
+    sent_data TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (entity, entity_id)
+);
+
+-- The server version each record was last synced at, and its data then (the base for
+-- three-way merges; NULL for a tombstone).
+CREATE TABLE sync_record (
+    entity TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    base TEXT,
+    PRIMARY KEY (entity, entity_id)
+);
+
+-- Account, device id and pull cursor.
+CREATE TABLE sync_state (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+-- What conflict resolution overruled, so it can be shown and recovered.
+CREATE TABLE sync_conflict (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    -- What the record is, for people: its title or name when it has one.
+    label TEXT,
+    fields TEXT NOT NULL,
+    local_value TEXT,
+    remote_value TEXT,
+    resolution TEXT NOT NULL,
+    detected_at INTEGER NOT NULL
+);
+
+-- Holds a row only while the sync client writes changes that came from the server, so
+-- the triggers don't send them straight back.
+CREATE TABLE sync_applying (
+    id INTEGER NOT NULL PRIMARY KEY
+);
+
+-- Oldest first. With unansweredOnly, just the changes that were sent but never answered.
+outbox:
+SELECT * FROM sync_outbox
+WHERE :unansweredOnly = 0 OR mutation_id IS NOT NULL
+ORDER BY rowid LIMIT :limit;
+
+outboxEntry:
+SELECT * FROM sync_outbox WHERE entity = ? AND entity_id = ?;
+
+pendingCount:
+SELECT count(*) FROM sync_outbox;
+
+markSent:
+UPDATE sync_outbox
+SET mutation_id = :mutation_id, sent_generation = generation, sent_base_version = :base_version,
+    sent_deleted = :deleted, sent_data = :data
+WHERE entity = :entity AND entity_id = :entity_id;
+
+countAttempt:
+UPDATE sync_outbox SET attempts = attempts + 1 WHERE entity = ? AND entity_id = ?;
+
+clearSent:
+UPDATE sync_outbox
+SET mutation_id = NULL, sent_generation = NULL, sent_base_version = NULL, sent_deleted = NULL, sent_data = NULL
+WHERE entity = ? AND entity_id = ?;
+
+clearAllSent:
+UPDATE sync_outbox
+SET mutation_id = NULL, sent_generation = NULL, sent_base_version = NULL, sent_deleted = NULL, sent_data = NULL;
+
+-- A change made locally since, that the next push must carry.
+bumpGeneration:
+UPDATE sync_outbox SET generation = generation + 1 WHERE entity = ? AND entity_id = ?;
+
+removeOutbox:
+DELETE FROM sync_outbox WHERE entity = ? AND entity_id = ?;
+
+-- Done only if nothing changed locally after the change was sent.
+removeOutboxIfUnchanged:
+DELETE FROM sync_outbox WHERE entity = :entity AND entity_id = :entity_id AND generation = sent_generation;
+
+enqueue:
+INSERT OR IGNORE INTO sync_outbox(entity, entity_id, generation) VALUES (?, ?, 1);
+
+record:
+SELECT version, base FROM sync_record WHERE entity = ? AND entity_id = ?;
+
+putRecord:
+INSERT OR REPLACE INTO sync_record(entity, entity_id, version, base) VALUES (?, ?, ?, ?);
+
+clearRecords:
+DELETE FROM sync_record;
+
+stateValue:
+SELECT value FROM sync_state WHERE key = ?;
+
+putState:
+INSERT OR REPLACE INTO sync_state(key, value) VALUES (?, ?);
+
+removeState:
+DELETE FROM sync_state WHERE key = ?;
+
+addConflict:
+INSERT INTO sync_conflict(entity, entity_id, label, fields, local_value, remote_value, resolution, detected_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+conflicts:
+SELECT * FROM sync_conflict ORDER BY id DESC LIMIT :limit;
+
+clearConflicts:
+DELETE FROM sync_conflict;
+
+beginApplying:
+INSERT OR IGNORE INTO sync_applying(id) VALUES (1);
+
+endApplying:
+DELETE FROM sync_applying;

@@ -1,0 +1,34 @@
+CREATE TABLE subtask (
+    id TEXT NOT NULL PRIMARY KEY,
+    task_id TEXT NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    done INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    position INTEGER NOT NULL
+);
+
+CREATE INDEX subtask_task ON subtask(task_id, position);
+
+-- All subtasks, grouped in memory onto their tasks. A personal checklist stays small.
+selectAll:
+SELECT * FROM subtask ORDER BY task_id, position, id;
+
+selectForTask:
+SELECT * FROM subtask WHERE task_id = ? ORDER BY position, id;
+
+selectById:
+SELECT * FROM subtask WHERE id = ?;
+
+nextPosition:
+SELECT coalesce(max(position) + 1, 0) AS next FROM subtask WHERE task_id = ?;
+
+insert:
+INSERT INTO subtask VALUES ?;
+
+rename:
+UPDATE subtask SET title = :title WHERE id = :id;
+
+setDone:
+UPDATE subtask SET done = :done WHERE id = :id;
+
+delete:
+DELETE FROM subtask WHERE id = ?;

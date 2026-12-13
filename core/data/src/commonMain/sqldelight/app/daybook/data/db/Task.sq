@@ -1,0 +1,112 @@
+-- Dates the user sees are civil dates (no time zone), stored as ISO-8601 text,
+-- which sorts correctly. Times of day are minutes after midnight. Record
+-- timestamps are UTC epoch milliseconds.
+CREATE TABLE task (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    due_date TEXT,
+    completed_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    -- 0 none, 1 low, 2 medium, 3 high (added in version 3).
+    priority INTEGER NOT NULL DEFAULT 0,
+    -- Added in version 4.
+    description TEXT,
+    due_time INTEGER,
+    course_id TEXT REFERENCES course(id) ON DELETE SET NULL,
+    estimate_minutes INTEGER,
+    -- A recurring task's series, and the date this occurrence was scheduled for.
+    series_id TEXT REFERENCES task_series(id) ON DELETE SET NULL,
+    occurrence_date TEXT
+);
+
+CREATE INDEX task_open ON task(completed_at, due_date);
+
+CREATE INDEX task_course ON task(course_id);
+
+-- One occurrence per series and date: duplicates are impossible, not just avoided.
+CREATE UNIQUE INDEX task_occurrence ON task(series_id, occurrence_date);
+
+-- Every task query returns the same columns: the task, then its series' rule.
+selectOpen:
+SELECT task.*, s.frequency, s.repeat_interval, s.weekdays, s.start_date, s.until_date
+FROM task LEFT JOIN task_series s ON s.id = task.series_id
+WHERE task.completed_at IS NULL
+ORDER BY task.due_date IS NULL, task.due_date, task.due_time IS NULL, task.due_time, task.priority DESC, task.created_at, task.id;
+
+selectCompleted:
+SELECT task.*, s.frequency, s.repeat_interval, s.weekdays, s.start_date, s.until_date
+FROM task LEFT JOIN task_series s ON s.id = task.series_id
+WHERE task.completed_at IS NOT NULL
+ORDER BY task.completed_at DESC, task.id
+LIMIT :limit;
+
+selectDueBetween:
+SELECT task.*, s.frequency, s.repeat_interval, s.weekdays, s.start_date, s.until_date
+FROM task LEFT JOIN task_series s ON s.id = task.series_id
+WHERE task.due_date BETWEEN :from AND :to
+ORDER BY task.due_date, task.due_time IS NULL, task.due_time, task.priority DESC, task.created_at, task.id;
+
+selectCompletedSince:
+SELECT task.*, s.frequency, s.repeat_interval, s.weekdays, s.start_date, s.until_date
+FROM task LEFT JOIN task_series s ON s.id = task.series_id
+WHERE task.completed_at >= :since
+ORDER BY task.completed_at;
+
+selectById:
+SELECT task.*, s.frequency, s.repeat_interval, s.weekdays, s.start_date, s.until_date
+FROM task LEFT JOIN task_series s ON s.id = task.series_id
+WHERE task.id = ?;
+
+countCompleted:
+SELECT count(*) FROM task WHERE completed_at IS NOT NULL;
+
+-- Open occurrences of a series other than the given task.
+selectOtherOpenInSeries:
+SELECT id, occurrence_date, created_at, updated_at FROM task
+WHERE series_id = :series_id AND completed_at IS NULL AND id != :id;
+
+countOccurrence:
+SELECT count(*) FROM task WHERE series_id = ? AND occurrence_date = ?;
+
+insert:
+INSERT INTO task(
+    id, title, due_date, completed_at, created_at, updated_at, priority,
+    description, due_time, course_id, estimate_minutes, series_id, occurrence_date
+)
+VALUES ?;
+
+updateContent:
+UPDATE task SET
+    title = :title,
+    description = :description,
+    due_date = :due_date,
+    due_time = :due_time,
+    priority = :priority,
+    course_id = :course_id,
+    estimate_minutes = :estimate_minutes,
+    updated_at = :updated_at
+WHERE id = :id;
+
+-- Clearing the date clears the time: a time alone means nothing.
+setDueDate:
+UPDATE task SET due_date = :due_date, due_time = CASE WHEN :due_date IS NULL THEN NULL ELSE due_time END, updated_at = :updated_at
+WHERE id = :id;
+
+setPriority:
+UPDATE task SET priority = :priority, updated_at = :updated_at
+WHERE id = :id;
+
+setCompletedAt:
+UPDATE task SET completed_at = :completed_at, updated_at = :updated_at
+WHERE id = :id;
+
+setSeries:
+UPDATE task SET series_id = :series_id, occurrence_date = :occurrence_date, due_date = :due_date, updated_at = :updated_at
+WHERE id = :id;
+
+touch:
+UPDATE task SET updated_at = :updated_at WHERE id = :id;
+
+delete:
+DELETE FROM task WHERE id = ?;

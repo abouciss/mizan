@@ -1,280 +1,275 @@
 package app.daybook.feature.tasks
 
 import androidx.lifecycle.ViewModel
+import app.daybook.domain.formatDuration
+import app.daybook.domain.formatRelativeDateInSentence
+import app.daybook.domain.formatDateTime
 import androidx.lifecycle.viewModelScope
-import app.daybook.core.Async
-import app.daybook.domain.Task
-import app.daybook.domain.TaskGroup
-import app.daybook.domain.formatDate
-import app.daybook.domain.formatRelativeDate
-import app.daybook.domain.groupOpenTasks
-import app.daybook.domain.normalizeTitle
-import app.daybook.domain.parseDate
-import app.daybook.domain.parseTaskDraft
+import app.daybook.designsystem.Async
+import app.daybook.designsystem.valueOrNull
+import app.daybook.domain.CourseFilter
+import app.daybook.domain.StatusFilter
+import app.daybook.domain.TaskFilter
+import app.daybook.domain.TaskSection
+import app.daybook.domain.TaskSort
+import app.daybook.domain.arrangeTasks
+import app.daybook.domain.model.Course
+import app.daybook.domain.model.Priority
+import app.daybook.domain.model.Task
+import app.daybook.domain.parseDue
+import app.daybook.domain.repository.CourseRepository
+import app.daybook.domain.repository.TaskRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.isoDayNumber
-import kotlinx.datetime.plus
+import kotlinx.datetime.LocalDateTime
 
 /** One line of the task list, ready to render. */
 sealed interface TaskListRow {
     val key: String
 
-    data class Header(
-        val title: String,
-        val count: Int,
-        val emphasis: Boolean = false,
-        /** Non-null for collapsible sections. */
-        val expanded: Boolean? = null,
-    ) : TaskListRow {
-        override val key get() = "header:$title"
+    /** @param courseId the course a group is for, when grouped by course */
+    data class Header(val sectionKey: String, val title: String, val count: Int, val emphasis: Boolean = false, val courseId: String? = null) : TaskListRow {
+        override val key get() = "header:$sectionKey"
     }
 
-    data class Item(val task: Task, val dueLabel: String?, val overdue: Boolean) : TaskListRow {
+    data class Item(val row: TaskRowModel) : TaskListRow {
+        val task: Task get() = row.task
         override val key get() = task.id
     }
-}
 
-sealed interface TaskNotice {
-    val message: String
-    val undoable: Boolean
-
-    data class Deleted(val task: Task) : TaskNotice {
-        override val message get() = "Deleted “${task.title}”"
-        override val undoable get() = true
-    }
-
-    data class Completed(val id: String, val title: String) : TaskNotice {
-        override val message get() = "Completed “$title”"
-        override val undoable get() = true
-    }
-
-    data class Error(override val message: String) : TaskNotice {
-        override val undoable get() = false
+    /** A quiet line of explanation at the end of the list. */
+    data class Note(val text: String) : TaskListRow {
+        override val key get() = "note"
     }
 }
 
-enum class DuePreset(val label: String) { Today("Due today"), Tomorrow("Due tomorrow"), NextWeek("Due next week"), None("Remove due date") }
+/**
+ * One course's share of the open tasks; [courseId] null for tasks without a course.
+ * [nextDue] is the soonest deadline still ahead, as it reads in a sentence ("tomorrow", "Mon").
+ */
+data class CourseLoad(
+    val courseId: String?,
+    val name: String,
+    val open: Int,
+    val overdue: Int,
+    val estimateMinutes: Int,
+    val nextDue: String?,
+)
 
 data class TasksUiState(
-    val today: LocalDate,
+    val now: LocalDateTime,
     val rows: Async<List<TaskListRow>>,
-    val selectedId: String?,
-    val editingId: String?,
-    val notice: TaskNotice?,
+    val filter: TaskFilter,
+    val sort: TaskSort,
+    /** Active courses, for the course filter and pickers. */
+    val courses: List<Course>,
+    /** Names of all courses, archived included. */
+    val courseNames: Map<String, String>,
+    val interaction: ListInteractionState,
+    val detailsOpen: Boolean,
 ) {
+    val today: LocalDate get() = now.date
     val items: List<TaskListRow.Item>
-        get() = (rows as? Async.Ready)?.value?.filterIsInstance<TaskListRow.Item>().orEmpty()
+        get() = rows.valueOrNull?.filterIsInstance<TaskListRow.Item>().orEmpty()
+    val selectedId: String? get() = interaction.selectedId
+    val editingId: String? get() = interaction.editingId
+    val notice: ActionNotice? get() = interaction.notice
+
+    /** What the list holds: "8 open · 1 overdue · 4h 15m estimated". Null while loading or empty. */
+    val summary: String?
+        get() {
+            val open = items.filterNot { it.task.isCompleted }
+            if (open.isEmpty()) return null
+            val overdue = open.count { it.row.overdue }
+            val estimated = open.sumOf { it.task.estimateMinutes ?: 0 }
+            return listOfNotNull(
+                "${open.size} open",
+                overdue.takeIf { it > 0 }?.let { "$it overdue" },
+                estimated.takeIf { it > 0 }?.let { "${formatDuration(it)} estimated" },
+            ).joinToString(" · ")
+        }
+
+    /**
+     * The open tasks in the list per course, most work first: how many, how many are late,
+     * how much is estimated, and when the next is due. Tasks without a course come last.
+     */
+    val workload: List<CourseLoad>
+        get() = items.filterNot { it.task.isCompleted }
+            .groupBy { it.task.courseId }
+            .map { (courseId, rows) ->
+                CourseLoad(
+                    courseId = courseId,
+                    name = courseId?.let { courseNames[it] } ?: "No course",
+                    open = rows.size,
+                    overdue = rows.count { it.row.overdue },
+                    estimateMinutes = rows.sumOf { it.task.estimateMinutes ?: 0 },
+                    nextDue = rows.filter { it.task.dueDate != null && !it.row.overdue }.minByOrNull { it.task.dueDate!! }
+                        ?.let { formatRelativeDateInSentence(it.task.dueDate!!, today) },
+                )
+            }
+            .sortedWith(compareBy<CourseLoad> { it.courseId == null }.thenByDescending { it.estimateMinutes }.thenByDescending { it.open })
+
+    /** The selected task, shown in the details pane. */
+    val selectedTask: Task? get() = items.firstOrNull { it.task.id == selectedId }?.task
+    val isFiltered: Boolean get() = filter != TaskFilter()
 }
 
+/**
+ * The Tasks screen: every task, filtered by status, course and priority and grouped
+ * by deadline, priority or course, with a details pane for the selected task.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TasksViewModel(
     private val repository: TaskRepository,
-    days: Flow<LocalDate>,
-    initialToday: LocalDate,
+    courseRepository: CourseRepository,
+    minutes: Flow<LocalDateTime>,
+    initialNow: LocalDateTime,
 ) : ViewModel() {
 
-    private data class Local(val selectedId: String? = null, val editingId: String? = null, val notice: TaskNotice? = null)
-
-    private val local = MutableStateFlow(Local())
-    private val showCompleted = MutableStateFlow(false)
+    private val filter = MutableStateFlow(TaskFilter())
+    private val sort = MutableStateFlow(TaskSort.Deadline)
+    private val detailsOpen = MutableStateFlow(true)
     private val retryCount = MutableStateFlow(0)
-    private val today = days.stateIn(viewModelScope, SharingStarted.Eagerly, initialToday)
-    private var noticeTimeout: Job? = null
+    private val now = minutes.stateIn(viewModelScope, SharingStarted.Eagerly, initialNow)
+
+    /** Every course, archived included: an old task still shows its course's name. */
+    private val allCourses = courseRepository.observeAll()
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val activeCourses get() = allCourses.value.filterNot { it.archived }
+
+    val interactions = TaskInteractions(
+        repository = repository,
+        scope = viewModelScope,
+        today = { now.value.date },
+        rowIds = { state.value.items.map { it.task.id } },
+        findTask = { id -> state.value.items.firstOrNull { it.task.id == id }?.task },
+    )
+
+    private val tasks: Flow<List<Task>> = filter.map { it.status }.distinctUntilChanged().flatMapLatest { status ->
+        val completed = if (status == StatusFilter.Open) flowOf(emptyList()) else repository.observeCompleted(COMPLETED_LIMIT)
+        val open = if (status == StatusFilter.Completed) flowOf(emptyList()) else repository.observeOpen()
+        combine(open, completed) { o, c -> o + c }
+    }
 
     private val rows: Flow<Async<List<TaskListRow>>> = retryCount.flatMapLatest {
-        combine(
-            repository.observeOpen(),
-            showCompleted.flatMapLatest { if (it) repository.observeCompleted(COMPLETED_LIMIT) else flowOf(emptyList()) },
-            repository.observeCompletedCount(),
-            today,
-            showCompleted,
-        ) { open, completed, completedCount, day, show ->
-            Async.Ready(buildTaskRows(open, completed, completedCount.toInt(), day, show)) as Async<List<TaskListRow>>
+        combine(tasks, filter, sort, now, allCourses) { tasks, filter, sort, now, courses ->
+            val sections = arrangeTasks(tasks, filter, sort, now, courses.associate { it.id to it.name })
+            val completedShown = tasks.count { it.isCompleted }
+            val labels = courses.associate { it.id to it.shortName }
+            Async.Ready(buildTaskRows(sections, filter, sort, now, labels, completedLimitReached = completedShown >= COMPLETED_LIMIT))
+                as Async<List<TaskListRow>>
         }
             .onStart { emit(Async.Loading) }
             .catch { emit(Async.Failed(it.message ?: "Couldn't read your tasks.")) }
     }
 
-    val state: StateFlow<TasksUiState> = combine(rows, local, today) { rows, local, day ->
-        val ids = (rows as? Async.Ready)?.value?.mapNotNull { (it as? TaskListRow.Item)?.task?.id }?.toSet()
-        TasksUiState(
-            today = day,
-            rows = rows,
-            selectedId = local.selectedId?.takeIf { ids == null || it in ids },
-            editingId = local.editingId?.takeIf { ids == null || it in ids },
-            notice = local.notice,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState(initialToday, Async.Loading, null, null, null))
+    private val settings = combine(filter, sort, allCourses, detailsOpen) { f, s, c, d ->
+        Settings(f, s, c.filterNot { it.archived }, c.associate { it.id to it.name }, d)
+    }
 
-    /** Adds a task from quick-add text. Returns false if there was nothing to add. */
+    val state: StateFlow<TasksUiState> = combine(rows, interactions.state, now, settings) { rows, interaction, now, settings ->
+        val ids = rows.valueOrNull?.mapNotNull { (it as? TaskListRow.Item)?.task?.id }?.toSet()
+        TasksUiState(
+            now = now,
+            rows = rows,
+            filter = settings.filter,
+            sort = settings.sort,
+            courses = settings.courses,
+            courseNames = settings.courseNames,
+            // Drop selection/editing of rows that have disappeared (deleted, filtered out…).
+            interaction = interaction.copy(
+                selectedId = interaction.selectedId?.takeIf { ids == null || it in ids },
+                editingId = interaction.editingId?.takeIf { ids == null || it in ids },
+            ),
+            detailsOpen = settings.detailsOpen,
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        TasksUiState(initialNow, Async.Loading, TaskFilter(), TaskSort.Deadline, emptyList(), emptyMap(), ListInteractionState(), detailsOpen = true),
+    )
+
+    /**
+     * Adds a task from quick-add text. While the list is filtered to one course, a new
+     * task without a #course joins it, so it doesn't vanish as it is added.
+     * Returns false if there was nothing to add.
+     */
     fun add(input: String): Boolean {
-        val draft = parseTaskDraft(input, today.value) ?: return false
-        launchReporting("Couldn't add the task.") { repository.add(draft.title, draft.dueDate) }
+        val draft = parseDraft(input, now.value.date, activeCourses) ?: return false
+        val course = (filter.value.course as? CourseFilter.Only)?.courseId
+        interactions.launchReporting("Couldn't add the task.") {
+            val task = repository.add(draft.toNewTask(defaultCourseId = course))
+            interactions.select(task.id)
+        }
         return true
     }
 
-    fun select(id: String?) = local.update { it.copy(selectedId = id) }
-
-    /** Moves the selection by [delta] rows, starting at the first or last task if nothing is selected. */
-    fun moveSelection(delta: Int) {
-        val ids = state.value.items.map { it.task.id }
-        if (ids.isEmpty()) return
-        val current = ids.indexOf(state.value.selectedId)
-        val next = when {
-            current < 0 -> if (delta > 0) 0 else ids.lastIndex
-            else -> (current + delta).coerceIn(0, ids.lastIndex)
-        }
-        select(ids[next])
-    }
-
-    fun toggleCompleted(id: String) {
-        val task = findTask(id) ?: return
-        val completing = !task.isCompleted
-        launchReporting("Couldn't update the task.") {
-            repository.setCompleted(id, completing)
-            if (completing) showNotice(TaskNotice.Completed(id, task.title))
-        }
-    }
-
-    fun delete(id: String) {
-        val ids = state.value.items.map { it.task.id }
-        val index = ids.indexOf(id)
-        val neighbour = ids.getOrNull(index + 1) ?: ids.getOrNull(index - 1)
-        launchReporting("Couldn't delete the task.") {
-            val deleted = repository.delete(id) ?: return@launchReporting
-            local.update { if (it.selectedId == id) it.copy(selectedId = neighbour) else it }
-            showNotice(TaskNotice.Deleted(deleted))
-        }
-    }
-
-    fun undo() {
-        val notice = local.value.notice ?: return
-        dismissNotice()
-        launchReporting("Couldn't undo.") {
-            when (notice) {
-                is TaskNotice.Deleted -> {
-                    repository.restore(notice.task)
-                    select(notice.task.id)
-                }
-                is TaskNotice.Completed -> repository.setCompleted(notice.id, false)
-                is TaskNotice.Error -> Unit
-            }
-        }
-    }
-
-    fun startEdit(id: String) = local.update { it.copy(selectedId = id, editingId = id) }
-
-    fun cancelEdit() = local.update { it.copy(editingId = null) }
-
-    /**
-     * Saves an inline edit. Blank date text clears the date. Invalid input keeps the
-     * row in edit mode and explains why.
-     */
-    fun commitEdit(id: String, title: String, dueText: String) {
-        if (normalizeTitle(title) == null) return showNotice(TaskNotice.Error("A task needs a title."))
-        val due = if (dueText.isBlank()) null else parseDate(dueText, today.value)
-            ?: return showNotice(TaskNotice.Error("“${dueText.trim()}” isn't a date Daybook understands."))
-        local.update { it.copy(editingId = null) }
-        launchReporting("Couldn't save the task.") { repository.update(id, title, due) }
-    }
-
-    fun setDue(id: String, preset: DuePreset) {
-        val day = today.value
-        val date = when (preset) {
-            DuePreset.Today -> day
-            DuePreset.Tomorrow -> day.plus(1, DateTimeUnit.DAY)
-            DuePreset.NextWeek -> day.plus(8 - day.dayOfWeek.isoDayNumber, DateTimeUnit.DAY) // next Monday
-            DuePreset.None -> null
-        }
-        launchReporting("Couldn't change the due date.") { repository.setDueDate(id, date) }
-    }
-
-    fun toggleShowCompleted() = showCompleted.update { !it }
-
-    fun dismissNotice() {
-        noticeTimeout?.cancel()
-        local.update { it.copy(notice = null) }
-    }
+    fun setStatus(status: StatusFilter) = filter.update { it.copy(status = status) }
+    fun setCourseFilter(course: CourseFilter) = filter.update { it.copy(course = course) }
+    fun setMinPriority(priority: Priority) = filter.update { it.copy(minPriority = priority) }
+    fun clearFilters() = filter.update { TaskFilter() }
+    fun setSort(value: TaskSort) = sort.update { value }
+    fun toggleDetails() = detailsOpen.update { !it }
+    fun openDetails() = detailsOpen.update { true }
 
     fun retry() = retryCount.update { it + 1 }
 
-    private fun findTask(id: String) = state.value.items.firstOrNull { it.task.id == id }?.task
-
-    private fun showNotice(notice: TaskNotice) {
-        noticeTimeout?.cancel()
-        local.update { it.copy(notice = notice) }
-        noticeTimeout = viewModelScope.launch {
-            delay(NOTICE_DURATION_MS)
-            local.update { if (it.notice == notice) it.copy(notice = null) else it }
-        }
-    }
-
-    private fun launchReporting(failure: String, block: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
-                block()
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                showNotice(TaskNotice.Error(failure))
-            }
-        }
-    }
+    private data class Settings(
+        val filter: TaskFilter,
+        val sort: TaskSort,
+        val courses: List<Course>,
+        val courseNames: Map<String, String>,
+        val detailsOpen: Boolean,
+    )
 
     companion object {
-        const val NOTICE_DURATION_MS = 6_000L
-        const val COMPLETED_LIMIT = 100L
+        const val COMPLETED_LIMIT = 500L
     }
 }
 
-/** Builds the flat list the screen renders: grouped open tasks, then the Completed section. */
+/** Flattens sections into the rows the screen renders. */
 internal fun buildTaskRows(
-    open: List<Task>,
-    completed: List<Task>,
-    completedCount: Int,
-    today: LocalDate,
-    showCompleted: Boolean,
+    sections: List<TaskSection>,
+    filter: TaskFilter,
+    sort: TaskSort,
+    now: LocalDateTime,
+    courseNames: Map<String, String>,
+    completedLimitReached: Boolean = false,
 ): List<TaskListRow> = buildList {
-    for ((group, tasks) in groupOpenTasks(open, today)) {
-        add(TaskListRow.Header(group.title, tasks.size, emphasis = group == TaskGroup.Overdue))
-        tasks.forEach { task ->
-            val label = when (group) {
-                TaskGroup.Today, TaskGroup.NoDate -> null // the header already says it
-                else -> task.dueDate?.let { formatRelativeDate(it, today) }
-            }
-            add(TaskListRow.Item(task, label, overdue = group == TaskGroup.Overdue))
-        }
+    // The course is implied when the list is grouped or filtered by it.
+    val showCourse = sort != TaskSort.Course && filter.course !is CourseFilter.Only
+    for (section in sections) {
+        val courseId = section.key.removePrefix("course:").takeIf { section.key.startsWith("course:") && it != "none" }
+        add(TaskListRow.Header(section.key, section.title, section.tasks.size, section.emphasis, courseId))
+        // In the "Today" group the date goes without saying; only times are shown.
+        val dateImplied = section.key == "deadline:Today"
+        section.tasks.forEach { add(TaskListRow.Item(taskRowModel(it, now, courseNames, dateImplied, showCourse))) }
     }
-    if (completedCount > 0) {
-        add(TaskListRow.Header("Completed", completedCount, expanded = showCompleted))
-        if (showCompleted) completed.forEach { add(TaskListRow.Item(it, it.dueDate?.let { d -> formatRelativeDate(d, today) }, overdue = false)) }
+    if (completedLimitReached) {
+        add(TaskListRow.Note("Showing the ${TasksViewModel.COMPLETED_LIMIT} most recently completed tasks."))
     }
 }
 
-/** Preview line for a date being typed, e.g. "Fri 18 Dec"; null when the text is blank. */
-fun describeDateInput(text: String, today: LocalDate): DateInputPreview? {
+/** Preview for a due date being typed, e.g. "Fri 18 Dec 14:00"; null when the text is blank. */
+fun describeDueInput(text: String, today: LocalDate): DueInputPreview? {
     if (text.isBlank()) return null
-    return parseDate(text, today)?.let { DateInputPreview(formatDate(it, today), valid = true) }
-        ?: DateInputPreview("Not a date", valid = false)
+    return parseDue(text, today)?.let { due ->
+        DueInputPreview(formatDateTime(due.date, due.time, today), valid = true)
+    } ?: DueInputPreview("Not a date", valid = false)
 }
 
-data class DateInputPreview(val label: String, val valid: Boolean)
-
-/** The date recognised at the end of quick-add text, formatted for a preview; null if none. */
-fun describeDraftDate(input: String, today: LocalDate): String? =
-    parseTaskDraft(input, today)?.dueDate?.let { formatDate(it, today) }
+data class DueInputPreview(val label: String, val valid: Boolean)

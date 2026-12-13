@@ -26,7 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import app.daybook.core.DayTicker
+import app.daybook.domain.DayTicker
+import app.daybook.domain.repository.TaskRepository
 import app.daybook.designsystem.Daybook
 import app.daybook.designsystem.Dimension
 import app.daybook.designsystem.Hairline
@@ -34,7 +35,11 @@ import app.daybook.designsystem.Spacing
 import app.daybook.designsystem.Text
 import app.daybook.designsystem.TextField
 import app.daybook.designsystem.floatingSurface
-import app.daybook.domain.parseTaskDraft
+import app.daybook.domain.ValidationException
+import app.daybook.domain.repository.CourseRepository
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,23 +47,32 @@ import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
 /** Adds tasks from anywhere in the app. */
-class QuickAddViewModel(private val repository: TaskRepository, private val days: DayTicker) : ViewModel() {
+class QuickAddViewModel(
+    private val repository: TaskRepository,
+    courses: CourseRepository,
+    private val days: DayTicker,
+) : ViewModel() {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
-    fun preview(input: String): String? = describeDraftDate(input, days.today())
+    /** Active courses, for resolving #tags. */
+    private val courses = courses.observeActive()
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun preview(input: String): String? = describeDraft(input, days.today(), courses.value)
 
     /** Saves the task; calls [onSaved] only once it is stored. */
     fun submit(input: String, onSaved: () -> Unit) {
-        val draft = parseTaskDraft(input, days.today()) ?: return
+        val draft = parseDraft(input, days.today(), courses.value) ?: return
         viewModelScope.launch {
             try {
-                repository.add(draft.title, draft.dueDate)
+                repository.add(draft.toNewTask())
                 _error.value = null
                 onSaved()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                _error.value = "Couldn't add the task."
+                _error.value = (e as? ValidationException)?.message ?: "Couldn't add the task."
             }
         }
     }
@@ -109,7 +123,7 @@ fun QuickAdd(onClose: () -> Unit, viewModel: QuickAddViewModel = koinViewModel()
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    error ?: "End with a date to set it: fri, tomorrow, 18 dec",
+                    error ?: "fri 17:00 · !! priority · ~1h estimate · #course · every mon",
                     style = Daybook.type.caption,
                     color = if (error != null) colors.danger else colors.textTertiary,
                 )

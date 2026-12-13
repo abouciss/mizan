@@ -1,0 +1,55 @@
+-- Sessions outlive the course or assignment they were for: the link is cleared, the time stays.
+-- task_id and exam_event_id are plain ids without a foreign key, so they survive a delete
+-- that is undone; exam_date names the exam occurrence by its scheduled date.
+CREATE TABLE study_session (
+    id TEXT NOT NULL PRIMARY KEY,
+    course_id TEXT REFERENCES course(id) ON DELETE SET NULL,
+    assignment_id TEXT REFERENCES assignment(id) ON DELETE SET NULL,
+    date TEXT NOT NULL,
+    start_minute INTEGER,
+    planned_minutes INTEGER NOT NULL,
+    logged_minutes INTEGER,
+    notes TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    task_id TEXT,
+    exam_event_id TEXT,
+    exam_date TEXT
+);
+
+CREATE INDEX study_session_date ON study_session(date);
+CREATE INDEX study_session_course ON study_session(course_id);
+
+selectBetween:
+SELECT * FROM study_session
+WHERE date BETWEEN :from AND :to
+ORDER BY date, start_minute IS NULL, start_minute, created_at, id;
+
+selectForCourse:
+SELECT * FROM study_session WHERE course_id = ? ORDER BY date DESC, start_minute, id;
+
+selectById:
+SELECT * FROM study_session WHERE id = ?;
+
+-- Logged minutes per thing studied for.
+selectTotals:
+SELECT assignment_id, task_id, exam_event_id, exam_date, SUM(logged_minutes) AS minutes
+FROM study_session
+WHERE logged_minutes IS NOT NULL
+  AND (assignment_id IS NOT NULL OR task_id IS NOT NULL OR exam_event_id IS NOT NULL)
+GROUP BY assignment_id, task_id, exam_event_id, exam_date;
+
+insert:
+INSERT INTO study_session VALUES ?;
+
+update:
+UPDATE study_session
+SET course_id = :course_id, assignment_id = :assignment_id, date = :date, start_minute = :start_minute,
+    planned_minutes = :planned_minutes, logged_minutes = :logged_minutes, notes = :notes, updated_at = :updated_at
+WHERE id = :id;
+
+setLogged:
+UPDATE study_session SET logged_minutes = :logged_minutes, updated_at = :updated_at WHERE id = :id;
+
+delete:
+DELETE FROM study_session WHERE id = ?;

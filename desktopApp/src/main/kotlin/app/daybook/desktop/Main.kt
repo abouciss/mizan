@@ -6,13 +6,11 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.daybook.App
-import app.daybook.core.appModule
-import app.daybook.core.platformModule
-import org.koin.core.context.startKoin
+import app.daybook.di.initKoin
 import java.awt.Dimension
 
 fun main() {
-    startKoin { modules(platformModule(), appModule) }
+    initKoin()
     application {
         Window(
             onCloseRequest = ::exitApplication,
