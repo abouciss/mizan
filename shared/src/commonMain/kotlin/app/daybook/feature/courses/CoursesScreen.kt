@@ -337,6 +337,7 @@ private fun PhoneCourseList(state: CoursesUiState, viewModel: CoursesViewModel, 
         ScreenHeader(
             "Courses",
             subtitle = countLabel(state),
+            compact = true,
             trailing = { RoundButton(MizanIcon.Add, "Add course", onClick = { adding = true }) },
         )
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {

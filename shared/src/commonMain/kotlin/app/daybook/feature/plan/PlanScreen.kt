@@ -389,6 +389,7 @@ private fun PhonePlan(state: PlanUiState, viewModel: PlanViewModel) {
             ScreenHeader(
                 "Plan",
                 subtitle = subtitle(state),
+                compact = true,
                 trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         RoundButton(MizanIcon.Clock, "Study hours", onClick = { viewModel.toggleHours() })

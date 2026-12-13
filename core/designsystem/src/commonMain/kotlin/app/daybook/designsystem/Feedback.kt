@@ -159,11 +159,26 @@ fun ScreenHeader(
     trailing: (@Composable () -> Unit)? = null,
     /** On a phone: a way back, at the head of the page (a round back button). */
     navigation: (@Composable () -> Unit)? = null,
+    /**
+     * On a phone: the title and [trailing] share one line, for pages whose content needs the
+     * height (a calendar, a list of cards) more than the title needs a line of its own.
+     */
+    compact: Boolean = false,
 ) {
     val colors = Mizan.colors
     if (LocalTouch.current) {
         // A phone's page head, as iOS sets one: its actions in a row along the top, then
         // a large title, here in Garamond, with a line under it in plain text.
+        if (compact && navigation == null) {
+            Column(modifier.fillMaxWidth().padding(top = Spacing.m, bottom = Spacing.m)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = Dimension.touchRowHeight), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f).padding(end = Spacing.m), style = Mizan.type.title, maxLines = 1)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) { trailing?.invoke() }
+                }
+                if (subtitle != null) Text(subtitle, style = Mizan.type.caption, color = colors.textSecondary, maxLines = 1)
+            }
+            return
+        }
         Column(modifier.fillMaxWidth().padding(top = Spacing.s, bottom = Spacing.m)) {
             if (navigation != null || trailing != null) {
                 Row(Modifier.fillMaxWidth().heightIn(min = Dimension.touchRowHeight), verticalAlignment = Alignment.CenterVertically) {

@@ -112,6 +112,7 @@ internal fun PhoneCalendar(state: CalendarUiState, viewModel: CalendarViewModel)
             ScreenHeader(
                 "Calendar",
                 subtitle = state.title,
+                compact = true,
                 trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                         if (!state.showsToday) Button("Today", onClick = viewModel::goToToday, style = ButtonStyle.Secondary)
