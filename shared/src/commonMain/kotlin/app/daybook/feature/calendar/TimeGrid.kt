@@ -1,5 +1,15 @@
 package app.daybook.feature.calendar
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import app.daybook.domain.DaysStep
+import kotlin.math.roundToInt
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import app.daybook.domain.EventTiming
 import app.daybook.domain.timingAt
@@ -22,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +55,15 @@ import app.daybook.domain.formatWeekdayShort
 import app.daybook.domain.minutesOfDay
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.Dp
+import app.daybook.designsystem.LocalDockClearance
+import app.daybook.designsystem.LocalTouch
+import app.daybook.designsystem.rememberHaptics
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import app.daybook.designsystem.Radius
 
 /*
  * Day and week views: an all-day strip (all-day events, then what's due) over a
@@ -51,8 +71,12 @@ import kotlinx.datetime.LocalTime
  * overlap. Double-clicking an empty slot starts a new event there.
  */
 
-private val HourHeight = 44.dp
-private val GutterWidth = 48.dp
+/** An hour of the grid: taller on a phone, so a class of an hour can be read and tapped. */
+private val HourHeight: Dp
+    @Composable @ReadOnlyComposable get() = if (LocalTouch.current) 64.dp else 44.dp
+/** The hours' margin: wider on a phone, whose figures are larger. */
+private val GutterWidth: Dp
+    @Composable @ReadOnlyComposable get() = if (LocalTouch.current) 56.dp else 48.dp
 
 /** Lines an all-day strip shows per day in a week before collapsing into "+N more". */
 private const val WeekStripLines = 3
@@ -82,9 +106,102 @@ internal fun TimeGrid(content: CalendarContent, state: CalendarUiState, actions:
     }
 }
 
+/**
+ * Days side by side, [perScreen] to the screen, as the iPhone calendar's multi-day view:
+ * swiped sideways a day at a time (it settles on a whole day), the hours scrolled up and
+ * down together. The first day shown is the anchor, so the arrows, Today and the title
+ * follow the scroll, and the weeks either side are read as it nears them.
+ */
 @Composable
-private fun DayHeader(day: CalendarDay, focused: Boolean, actions: CalendarActions, modifier: Modifier) {
+internal fun MultiDayGrid(content: CalendarContent, state: CalendarUiState, actions: CalendarActions, modifier: Modifier = Modifier, perScreen: Int = DaysStep) {
+    val days = content.days
+    val across = rememberScrollState()
+    val density = LocalDensity.current
+    val gutter = GutterWidth
+    BoxWithConstraints(modifier) {
+        val dayWidth = (maxWidth - gutter) / perScreen
+        val dayPx = with(density) { dayWidth.toPx() }
+        val currentDays by rememberUpdatedState(days)
+        val anchor by rememberUpdatedState(state.anchor)
+        fun indexOf(date: LocalDate) = currentDays.indexOfFirst { it.date == date }.coerceAtLeast(0)
+
+        // Where the anchor's day starts, once the strip is laid out wide enough to reach it
+        // (a new range is measured a frame after it arrives).
+        suspend fun anchorOffset(): Int {
+            val last = (currentDays.size - perScreen).coerceAtLeast(0)
+            val target = (indexOf(anchor).coerceAtMost(last) * dayPx).roundToInt()
+            snapshotFlow { across.maxValue }.first { it >= target }
+            return target
+        }
+        // A new range read around the anchor: put the anchor back first, with no visible jump.
+        LaunchedEffect(content.from, dayPx) {
+            across.scrollTo(anchorOffset())
+        }
+        // The anchor moved by an arrow or Today: scroll there.
+        LaunchedEffect(state.anchor) {
+            if (across.isScrollInProgress) return@LaunchedEffect
+            val target = anchorOffset()
+            if (kotlin.math.abs(across.value - target) > 1) across.animateScrollTo(target)
+        }
+        // When a swipe ends, settle on a whole day and make it the anchor.
+        LaunchedEffect(across, dayPx) {
+            var wasMoving = false
+            snapshotFlow { across.isScrollInProgress }.collect { moving ->
+                // Only the end of a scroll counts, not the state it starts in.
+                val ended = wasMoving && !moving
+                wasMoving = moving
+                if (!ended || dayPx <= 0f) return@collect
+                val index = (across.value / dayPx).roundToInt().coerceIn(0, (currentDays.size - perScreen).coerceAtLeast(0))
+                val target = (index * dayPx).roundToInt()
+                if (across.value != target) across.animateScrollTo(target)
+                currentDays.getOrNull(index)?.date?.let { if (it != anchor) actions.focusDay(it) }
+            }
+        }
+
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.width(gutter))
+                Row(Modifier.weight(1f).horizontalScroll(across)) {
+                    days.forEach { day -> DayHeader(day, focused = false, actions, Modifier.width(dayWidth), letter = false) }
+                }
+            }
+            if (days.any { it.allDay.isNotEmpty() || it.deadlines.isNotEmpty() }) {
+                Row(Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
+                    Box(Modifier.width(gutter)) {
+                        Text("All day", Modifier.padding(top = 2.dp), style = Mizan.type.caption, color = Mizan.colors.textTertiary)
+                    }
+                    Row(Modifier.weight(1f).horizontalScroll(across)) {
+                        days.forEach { day -> AllDayCell(day, state, actions, WeekStripLines, Modifier.width(dayWidth)) }
+                    }
+                }
+            }
+            Hairline()
+            Hours(content, state, actions, Modifier.weight(1f), sideways = across to dayWidth)
+        }
+    }
+}
+
+@Composable
+private fun DayHeader(day: CalendarDay, focused: Boolean, actions: CalendarActions, modifier: Modifier, letter: Boolean = true) {
     val colors = Mizan.colors
+    if (LocalTouch.current) {
+        // A phone's week is narrow: the weekday's letter over the date, today in sage.
+        Column(
+            modifier
+                .clip(RoundedCornerShape(Radius.large))
+                .clickable(role = Role.Button, onClickLabel = "Show this day") { actions.openDay(day.date) }
+                .padding(vertical = Spacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(formatWeekdayShort(day.date).let { if (letter) it.take(1) else it }, style = Mizan.type.caption, color = if (day.isToday) colors.accent else colors.textTertiary)
+            Text(
+                day.date.day.toString(),
+                style = if (day.isToday || focused) Mizan.type.bodyStrong else Mizan.type.body,
+                color = if (day.isToday) colors.accent else colors.textPrimary,
+            )
+        }
+        return
+    }
     Row(
         modifier
             .height(28.dp)
@@ -105,40 +222,44 @@ private fun DayHeader(day: CalendarDay, focused: Boolean, actions: CalendarActio
 /** All-day events and deadlines per day, above the hours. */
 @Composable
 private fun AllDayStrip(content: CalendarContent, state: CalendarUiState, actions: CalendarActions, maxLines: Int) {
-    val selected = state.position.selectedKey
     val anyItems = content.days.any { it.allDay.isNotEmpty() || it.deadlines.isNotEmpty() }
     Row(Modifier.fillMaxWidth().heightIn(min = if (anyItems) 0.dp else Spacing.s).padding(vertical = if (anyItems) Spacing.xs else 0.dp)) {
         Box(Modifier.width(GutterWidth)) {
             if (anyItems) Text("All day", Modifier.padding(top = 2.dp), style = Mizan.type.caption, color = Mizan.colors.textTertiary)
         }
-        content.days.forEach { day ->
-            Column(Modifier.weight(1f).padding(horizontal = Spacing.xxs)) {
-                val total = day.allDay.size + day.deadlines.size
-                val room = if (total > maxLines) maxLines - 1 else maxLines
-                var shown = 0
-                day.allDay.forEach { o ->
-                    if (shown++ < room) {
-                        EventLine(
-                            o,
-                            selected = selected == eventKey(o),
-                            conflict = false,
-                            past = o.timingAt(state.now) == EventTiming.Past,
-                            modifier = Modifier.clickable { actions.select(eventKey(o)) },
-                        )
-                    }
-                }
-                day.deadlines.forEach { item ->
-                    if (shown++ < room) DeadlineLine(item, selected == item.key, Modifier.clickable { actions.select(item.key) })
-                }
-                if (total > room) {
-                    Text(
-                        "+${total - room} more",
-                        Modifier.height(LineHeight).clickable { actions.openDay(day.date) }.padding(horizontal = Spacing.xs),
-                        style = Mizan.type.caption,
-                        color = Mizan.colors.textSecondary,
-                    )
-                }
+        content.days.forEach { day -> AllDayCell(day, state, actions, maxLines, Modifier.weight(1f)) }
+    }
+}
+
+/** One day's all-day events and deadlines, the rest collapsed into "+N more", which opens the day. */
+@Composable
+private fun AllDayCell(day: CalendarDay, state: CalendarUiState, actions: CalendarActions, maxLines: Int, modifier: Modifier) {
+    val selected = state.position.selectedKey
+    Column(modifier.padding(horizontal = Spacing.xxs)) {
+        val total = day.allDay.size + day.deadlines.size
+        val room = if (total > maxLines) maxLines - 1 else maxLines
+        var shown = 0
+        day.allDay.forEach { o ->
+            if (shown++ < room) {
+                EventLine(
+                    o,
+                    selected = selected == eventKey(o),
+                    conflict = false,
+                    past = o.timingAt(state.now) == EventTiming.Past,
+                    modifier = Modifier.clickable { actions.select(eventKey(o)) },
+                )
             }
+        }
+        day.deadlines.forEach { item ->
+            if (shown++ < room) DeadlineLine(item, selected == item.key, Modifier.clickable { actions.select(item.key) })
+        }
+        if (total > room) {
+            Text(
+                "+${total - room} more",
+                Modifier.height(LineHeight).clickable { actions.openDay(day.date) }.padding(horizontal = Spacing.xs),
+                style = Mizan.type.caption,
+                color = Mizan.colors.textSecondary,
+            )
         }
     }
 }
@@ -148,13 +269,23 @@ private fun AllDayStrip(content: CalendarContent, state: CalendarUiState, action
  * earlier, moved down only as far as needed to show the current time when today is in view.
  */
 @Composable
-private fun Hours(content: CalendarContent, state: CalendarUiState, actions: CalendarActions, modifier: Modifier) {
+private fun Hours(
+    content: CalendarContent,
+    state: CalendarUiState,
+    actions: CalendarActions,
+    modifier: Modifier,
+    /** For days side by side that scroll sideways: the shared sideways scroll and a day's width. */
+    sideways: Pair<ScrollState, Dp>? = null,
+) {
     val colors = Mizan.colors
     val scroll = rememberScrollState()
     val density = LocalDensity.current
-    val pxPerMinute = with(density) { HourHeight.toPx() } / 60f
+    val hourHeight = HourHeight
+    val pxPerMinute = with(density) { hourHeight.toPx() } / 60f
 
-    LaunchedEffect(content.from, content.to, scroll.viewportSize) {
+    // Scrolled to the morning when a period opens; days scrolled sideways keep their hour.
+    val opened: Any = if (sideways != null) state.view else content.from to content.to
+    LaunchedEffect(opened, scroll.viewportSize) {
         if (scroll.viewportSize == 0) return@LaunchedEffect
         val visibleMinutes = (scroll.viewportSize / pxPerMinute).toInt()
         val earliest = content.days.flatMap { it.placed }.minOfOrNull { it.startMinute }
@@ -163,8 +294,9 @@ private fun Hours(content: CalendarContent, state: CalendarUiState, actions: Cal
         scroll.scrollTo((target.coerceAtLeast(0) * pxPerMinute).toInt())
     }
 
-    Box(modifier.fillMaxWidth().verticalScroll(scroll)) {
-        Row(Modifier.fillMaxWidth().height(HourHeight * 24)) {
+    // On a phone the last hours scroll clear of the dock.
+    Box(modifier.fillMaxWidth().verticalScroll(scroll).padding(bottom = LocalDockClearance.current)) {
+        Row(Modifier.fillMaxWidth().height(hourHeight * 24)) {
             Box(Modifier.width(GutterWidth).fillMaxHeight()) {
                 val nowMinute = state.now.time.minutesOfDay()
                 val showsNow = content.days.any { it.isToday }
@@ -173,14 +305,25 @@ private fun Hours(content: CalendarContent, state: CalendarUiState, actions: Cal
                     if (showsNow && kotlin.math.abs(nowMinute - hour * 60) < 20) continue
                     Text(
                         formatTime(LocalTime(hour, 0)),
-                        Modifier.offset(y = HourHeight * hour - 8.dp).padding(end = Spacing.s),
+                        Modifier.offset(y = hourHeight * hour - 8.dp).padding(end = Spacing.s),
                         style = Mizan.type.numeric,
                         color = colors.textTertiary,
                     )
                 }
             }
-            content.days.forEach { day ->
-                DayColumn(day, content, state, actions, pxPerMinute, Modifier.weight(1f).fillMaxHeight())
+            if (sideways != null) {
+                val (across, dayWidth) = sideways
+                Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(across)) {
+                    Row(Modifier.fillMaxHeight()) {
+                        content.days.forEach { day ->
+                            DayColumn(day, content, state, actions, pxPerMinute, Modifier.width(dayWidth).fillMaxHeight())
+                        }
+                    }
+                }
+            } else {
+                content.days.forEach { day ->
+                    DayColumn(day, content, state, actions, pxPerMinute, Modifier.weight(1f).fillMaxHeight())
+                }
             }
         }
         if (content.days.any { it.isToday }) NowMarker(state.now.time.minutesOfDay(), pxPerMinute)
@@ -215,6 +358,8 @@ private fun DayColumn(
 ) {
     val colors = Mizan.colors
     val selected = state.position.selectedKey
+    val touch = LocalTouch.current
+    val haptics = rememberHaptics()
     BoxWithConstraints(
         modifier
             .drawBehind {
@@ -226,13 +371,14 @@ private fun DayColumn(
                 }
             }
             .pointerInput(day.date) {
+                // Snap to the half hour above the pointer.
+                fun slot(offset: Offset) = ((offset.y / pxPerMinute).toInt() / 30 * 30).coerceIn(0, MinutesPerDay - 30)
+                    .let { LocalTime(it / 60, it % 60) }
                 detectTapGestures(
                     onTap = { actions.select(null); actions.focusDay(day.date) },
-                    onDoubleTap = { offset ->
-                        // Snap to the half hour above the pointer.
-                        val minute = ((offset.y / pxPerMinute).toInt() / 30 * 30).coerceIn(0, MinutesPerDay - 30)
-                        actions.startAt(day.date, LocalTime(minute / 60, minute % 60))
-                    },
+                    // A pointer double-clicks an empty slot; a finger holds it.
+                    onDoubleTap = if (touch) null else { offset -> actions.startAt(day.date, slot(offset)) },
+                    onLongPress = if (touch) { offset -> haptics.hold(); actions.startAt(day.date, slot(offset)) } else null,
                 )
             },
     ) {

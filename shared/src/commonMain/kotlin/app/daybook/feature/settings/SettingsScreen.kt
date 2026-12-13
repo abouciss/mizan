@@ -39,7 +39,6 @@ import app.daybook.domain.repository.ThemePreference
 import app.daybook.designsystem.AppShortcuts
 import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Dimension
-import app.daybook.designsystem.Hairline
 import app.daybook.designsystem.ScreenHeader
 import app.daybook.designsystem.SectionHeader
 import app.daybook.designsystem.SegmentedControl
@@ -54,6 +53,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
+import app.daybook.designsystem.DockSpacer
+import app.daybook.designsystem.MizanIcon
+import app.daybook.designsystem.RoundButton
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import app.daybook.designsystem.LocalTouch
 
 /** Appearance, profile and storage: the theme, the name greetings use, each course's colour, and where the data lives. */
 class SettingsViewModel(private val repository: SettingsRepository, courses: CourseRepository, storage: StorageInfo) : ViewModel() {
@@ -83,7 +87,12 @@ class SettingsViewModel(private val repository: SettingsRepository, courses: Cou
 enum class SettingsPage(val label: String) { General("General"), Sync("Sync"), Keyboard("Keyboard"), Insights("Insights"), About("About") }
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel = koinViewModel(), syncViewModel: SyncSettingsViewModel = koinViewModel()) {
+fun SettingsScreen(
+    /** On a phone, where Settings isn't on the dock: back to Today. */
+    onBack: () -> Unit = {},
+    viewModel: SettingsViewModel = koinViewModel(),
+    syncViewModel: SyncSettingsViewModel = koinViewModel(),
+) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val page by viewModel.page.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -111,10 +120,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = koinViewModel(), syncViewModel
                     .padding(horizontal = if (phone) Spacing.l else Spacing.xl)
                     .padding(bottom = Spacing.xl),
             ) {
-                ScreenHeader(if (page == SettingsPage.General || phone) "Settings" else "Settings · ${page.label}")
+                ScreenHeader(
+                    if (page == SettingsPage.General || phone) "Settings" else "Settings · ${page.label}",
+                    navigation = if (phone) ({ RoundButton(MizanIcon.Back, "Back to Today", onBack) }) else null,
+                )
                 if (phone) {
                     // No keyboard on a phone, so no shortcuts page.
-                    SegmentedControl(SettingsPage.entries - SettingsPage.Keyboard, page, { viewModel.page.value = it }, label = { it.label })
+                    SegmentedControl(SettingsPage.entries - SettingsPage.Keyboard, page, { viewModel.page.value = it }, label = { it.label }, fill = true)
                 }
                 when (page) {
                     SettingsPage.General -> GeneralPage(viewModel, theme)
@@ -128,6 +140,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = koinViewModel(), syncViewModel
                     SettingsPage.Insights -> InsightsPage()
                     SettingsPage.About -> AboutPage()
                 }
+                if (phone) DockSpacer()
             }
         }
     }
@@ -148,7 +161,8 @@ private fun GeneralPage(viewModel: SettingsViewModel, theme: ThemePreference) {
                 onValueChange = { value = it },
                 placeholder = "What Today greets you as",
                 onSubmit = { viewModel.setDisplayName(value.text) },
-                modifier = Modifier.width(280.dp).onFocusChanged {
+                capitalization = KeyboardCapitalization.Words,
+                modifier = (if (LocalTouch.current) Modifier.fillMaxWidth() else Modifier.width(280.dp)).onFocusChanged {
                     if (focused && !it.isFocused) viewModel.setDisplayName(value.text)
                     focused = it.isFocused
                 },
@@ -158,7 +172,7 @@ private fun GeneralPage(viewModel: SettingsViewModel, theme: ThemePreference) {
 
     SectionHeader("Appearance", Modifier.padding(top = Spacing.l), inset = false)
     SettingRow("Theme") {
-        SegmentedControl(ThemePreference.entries, theme, viewModel::setTheme, label = { it.label })
+        SegmentedControl(ThemePreference.entries, theme, viewModel::setTheme, label = { it.label }, fill = LocalTouch.current)
     }
 
     SectionHeader("Data", Modifier.padding(top = Spacing.l), inset = false)
@@ -169,7 +183,7 @@ private fun GeneralPage(viewModel: SettingsViewModel, theme: ThemePreference) {
     }
     Text(
         "Copy this file to back up everything.",
-        Modifier.padding(start = LabelColumn + Spacing.s, bottom = Spacing.s),
+        Modifier.padding(start = if (LocalTouch.current) Spacing.xs else LabelColumn + Spacing.s, bottom = Spacing.s),
         style = Mizan.type.caption,
         color = Mizan.colors.textTertiary,
         maxLines = 2,
@@ -180,6 +194,14 @@ private val LabelColumn = 184.dp
 
 @Composable
 private fun SettingRow(label: String, control: @Composable () -> Unit) {
+    if (LocalTouch.current) {
+        // A phone has no room for a label column: the label over its control, which takes the width.
+        Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
+            Text(label, Modifier.padding(start = Spacing.xs, bottom = Spacing.xs), style = Mizan.type.caption, color = Mizan.colors.textSecondary)
+            control()
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = Dimension.rowHeight).padding(horizontal = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,

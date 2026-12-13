@@ -1,6 +1,5 @@
 package app.daybook.feature.tasks
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,8 +58,14 @@ import androidx.compose.foundation.verticalScroll
 import app.daybook.domain.StatusFilter
 import app.daybook.domain.TaskSort
 import app.daybook.domain.formatDuration
-import app.daybook.domain.model.Priority
 import org.koin.compose.viewmodel.koinViewModel
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.key
+import app.daybook.designsystem.DockSpacer
+import app.daybook.designsystem.GroupPosition
+import app.daybook.designsystem.LocalTouch
+import app.daybook.designsystem.groupCell
+import app.daybook.designsystem.valueOrNull
 
 /**
  * Below this width the details pane floats over the list instead of sitting beside
@@ -78,6 +83,10 @@ fun TasksScreen(viewModel: TasksViewModel = koinViewModel()) {
     val listFocus = remember { FocusRequester() }
     // Narrow windows: the floating pane is opened on request only, never by default.
     var overlayOpen by remember { mutableStateOf(false) }
+    if (LocalTouch.current) {
+        PhoneTasks(state, viewModel)
+        return
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sideBySide = maxWidth >= SideBySideMinWidth
@@ -322,5 +331,115 @@ private fun TaskList(
                 )
             }
         }
+    }
+}
+
+/**
+ * Tasks on a phone: a large title, the line to write on, status as a full-width switch,
+ * the view and grouping as chips that open choices from below, and then the tasks in
+ * rounded groups. A task opens in a sheet; a swipe completes it; a long press offers
+ * the rest. Nothing waits on a keyboard shortcut or a pointer.
+ */
+@Composable
+private fun PhoneTasks(state: TasksUiState, viewModel: TasksViewModel) {
+    val interactions = viewModel.interactions
+    var openTask by remember { mutableStateOf<String?>(null) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = Spacing.l)) {
+            ScreenHeader(
+                if (state.isFiltered) state.viewLabel else "Tasks",
+                subtitle = state.summary,
+            )
+            AddTaskRow(today = state.today, onAdd = viewModel::add, courses = state.courses, onLeave = {})
+            SegmentedControl(
+                StatusFilter.entries,
+                state.filter.status,
+                viewModel::setStatus,
+                label = { it.label },
+                fill = true,
+                modifier = Modifier.padding(top = Spacing.l),
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = Spacing.m, bottom = Spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ViewMenu(state, viewModel)
+                GroupByMenu(state, viewModel)
+            }
+            AsyncContent(state.rows, onRetry = viewModel::retry, modifier = Modifier.weight(1f)) { rows ->
+                if (rows.isEmpty()) {
+                    Column {
+                        EmptyTasks(state, viewModel)
+                        DockSpacer()
+                    }
+                } else {
+                    PhoneTaskList(rows, state, viewModel, onOpen = { openTask = it })
+                }
+            }
+        }
+        ActionNoticeHost(state.notice, interactions)
+    }
+    val task = openTask?.let { id ->
+        state.rows.valueOrNull?.firstNotNullOfOrNull { (it as? TaskListRow.Item)?.task?.takeIf { t -> t.id == id } }
+    }
+    if (task != null) {
+        TaskDetailsSheet(task, state.today, state.courses, state.courseNames, interactions, onDismiss = { openTask = null })
+    }
+}
+
+@Composable
+private fun PhoneTaskList(rows: List<TaskListRow>, state: TasksUiState, viewModel: TasksViewModel, onOpen: (String) -> Unit) {
+    val interactions = viewModel.interactions
+    // Each task knows where it stands in its group, so the group can be drawn as one card.
+    val positions = remember(rows) {
+        buildMap {
+            var run = mutableListOf<String>()
+            fun flush() {
+                run.forEachIndexed { i, id -> put(id, GroupPosition.of(i, run.size)) }
+                run = mutableListOf()
+            }
+            rows.forEach { row -> if (row is TaskListRow.Item) run += row.key else flush() }
+            flush()
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState()) {
+        items(rows, key = { it.key }) { row ->
+            when (row) {
+                is TaskListRow.Header -> SectionHeader(
+                    title = row.title,
+                    detail = row.count.toString(),
+                    color = if (row.emphasis) Mizan.colors.danger else Mizan.colors.textPrimary,
+                    leading = row.courseId?.let { id -> { CourseMark(id) } },
+                    modifier = Modifier.animateItem(),
+                )
+                is TaskListRow.Item -> {
+                    val position = positions[row.key] ?: GroupPosition.Only
+                    Box(Modifier.animateItem().groupCell(position, Mizan.colors)) {
+                        if (row.task.id == state.editingId) {
+                            TaskEditRow(row.task, state.today, interactions, onDone = {})
+                        } else {
+                            TaskRow(
+                                row = row.row,
+                                selected = false,
+                                listFocused = false,
+                                interactions = interactions,
+                                onFocusList = {},
+                                completing = row.task.id in state.interaction.completing,
+                                onOpenDetails = { onOpen(row.task.id) },
+                                ruled = !position.isLast,
+                            )
+                        }
+                    }
+                }
+                is TaskListRow.Note -> Text(
+                    row.text,
+                    Modifier.padding(start = Spacing.xs, top = Spacing.m),
+                    style = Mizan.type.caption,
+                    color = Mizan.colors.textTertiary,
+                )
+            }
+        }
+        item(key = "end") { DockSpacer() }
     }
 }

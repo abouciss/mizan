@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +60,9 @@ import app.daybook.feature.tasks.ActionNotice
 import app.daybook.feature.tasks.ActionNoticeHost
 import app.daybook.feature.tasks.handleUndoKey
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.compose.koinInject
+import app.daybook.navigation.CalendarRequests
+import app.daybook.designsystem.LocalTouch
 
 /** Below this width the details pane floats over the calendar instead of sitting beside it. */
 private val SideBySideMinWidth = 840.dp
@@ -74,8 +76,20 @@ private val CompactWidth = 600.dp
  * selected task or assignment, Delete removes the selection, Esc clears it.
  */
 @Composable
-fun CalendarScreen(viewModel: CalendarViewModel = koinViewModel()) {
+fun CalendarScreen(viewModel: CalendarViewModel = koinViewModel(), requests: CalendarRequests = koinInject()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // A day another screen asked for (the journal's week, an entry on its timeline).
+    val request by requests.request.collectAsStateWithLifecycle()
+    LaunchedEffect(request) {
+        val asked = request ?: return@LaunchedEffect
+        viewModel.openDay(asked.date)
+        viewModel.select(asked.selectKey)
+        requests.taken(asked)
+    }
+    if (LocalTouch.current) {
+        PhoneCalendar(state, viewModel)
+        return
+    }
     val gridFocus = remember { FocusRequester() }
     val addFocus = remember { FocusRequester() }
     val goToFocus = remember { FocusRequester() }
@@ -105,12 +119,10 @@ fun CalendarScreen(viewModel: CalendarViewModel = koinViewModel()) {
         val showGoTo = !compact || goToOpen
         LaunchedEffect(goToOpen) { if (goToOpen) goToFocus.requestFocus() }
         val openGoTo: () -> Unit = { if (showGoTo) goToFocus.requestFocus() else goToOpen = true }
-        // Seven columns don't fit a phone: it opens on the day. The week stays one tap away.
         val phone = maxWidth < Dimension.phoneMaxWidth
-        var openedOnPhone by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(phone) {
-            if (phone && !openedOnPhone && state.view == CalendarView.Week) viewModel.setView(CalendarView.Day)
-            if (phone) openedOnPhone = true
+        // The phone's own views (several days sideways, the list) become the week here.
+        LaunchedEffect(state.view) {
+            if (state.view !in CalendarView.desktop) viewModel.setView(CalendarView.Week)
         }
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = if (phone) Spacing.l else Spacing.xl)) {
@@ -194,7 +206,7 @@ private fun Navigator(
         IconButton(Glyph.ChevronRight, "Next ${state.view.label.lowercase()}", onClick = { viewModel.step(1) })
         // On its own line (phone), the view switcher goes to the far end.
         Spacer(if (spread) Modifier.weight(1f) else Modifier.width(Spacing.xs))
-        SegmentedControl(CalendarView.entries, state.view, viewModel::setView, label = { it.label })
+        SegmentedControl(CalendarView.desktop, state.view, viewModel::setView, label = { it.label })
     }
 }
 
@@ -283,7 +295,7 @@ private fun handleCalendarKey(
  * Calls [onStep] with +1 or -1 when a drag ends far enough sideways (a quarter of an inch
  * or so), and leaves vertical drags to the scroll beneath.
  */
-private fun Modifier.swipeToStep(onStep: (Int) -> Unit): Modifier = pointerInput(Unit) {
+internal fun Modifier.swipeToStep(onStep: (Int) -> Unit): Modifier = pointerInput(Unit) {
     val threshold = 56.dp.toPx()
     var travelled = 0f
     detectHorizontalDragGestures(

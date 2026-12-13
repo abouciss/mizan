@@ -13,6 +13,7 @@ import kotlinx.datetime.isoDayNumber
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
 
 class LocalSettingsRepository(database: DaybookDatabase, private val dispatchers: AppDispatchers) : SettingsRepository {
     private val queries = database.settingQueries
@@ -42,7 +43,20 @@ class LocalSettingsRepository(database: DaybookDatabase, private val dispatchers
         queries.put(KEY_NAME, name.trim().take(MAX_NAME))
     }
 
+    override fun dayNote(date: LocalDate): Flow<String> =
+        queries.selectValue(noteKey(date)).asFlow().mapToOneOrNull(dispatchers.io).map { it.orEmpty() }
+
+    override suspend fun setDayNote(date: LocalDate, text: String): Unit = withContext(dispatchers.io) {
+        val note = text.trimEnd().take(MAX_NOTE)
+        if (note.isBlank()) queries.remove(noteKey(date)) else queries.put(noteKey(date), note)
+    }
+
+    private fun noteKey(date: LocalDate) = "$KEY_NOTE_PREFIX$date"
+
     private companion object {
+        /** One setting per day, "day_note:2026-12-13". Not in sync's catalogue, so it stays on the device. */
+        const val KEY_NOTE_PREFIX = "day_note:"
+        const val MAX_NOTE = 4000
         const val KEY_NAME = "display_name"
         const val MAX_NAME = 40
         const val KEY_THEME = "theme"

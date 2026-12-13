@@ -17,6 +17,8 @@ import app.daybook.data.sync.SyncController
 import app.daybook.feature.tasks.QuickAddViewModel
 import app.daybook.feature.tasks.TasksViewModel
 import app.daybook.feature.today.TodayViewModel
+import app.daybook.feature.today.DayNoteViewModel
+import app.daybook.navigation.CalendarRequests
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
@@ -56,6 +58,9 @@ val presentationModule = module {
         InsightsViewModel(get(), get(), get(), ticker.minutes, ticker::startOf, ticker::dateOf)
     }
     viewModelOf(::SyncSettingsViewModel)
+    viewModelOf(::DayNoteViewModel)
+    // Lets the journal open the Calendar on a day; one for the app's lifetime.
+    single { CalendarRequests() }
 }
 
 /** Every module the app needs, in one list so entry points and the DI test agree. */

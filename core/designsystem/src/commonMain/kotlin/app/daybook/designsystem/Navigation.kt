@@ -2,7 +2,6 @@ package app.daybook.designsystem
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -12,7 +11,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,33 +113,4 @@ fun VerticalTabHeading(text: String, modifier: Modifier = Modifier) {
         style = Mizan.type.label,
         color = Mizan.colors.textTertiary,
     )
-}
-
-/**
- * A destination in the phone's bar along the bottom: its name alone, small. The open one
- * is in sage with a short sage rule along its top edge, where it meets the page.
- */
-@Composable
-fun TabBarItem(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = Mizan.colors
-    Box(
-        modifier
-            .fillMaxHeight()
-            .selectable(selected, role = Role.Tab, onClick = onClick)
-            .drawBehind {
-                if (selected) drawRect(colors.accent, Offset(size.width / 2 - 12.dp.toPx(), 0f), Size(24.dp.toPx(), Stroke.mark.toPx()))
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            style = if (selected) Mizan.type.bodyStrong.copy(fontSize = Mizan.type.caption.fontSize) else Mizan.type.caption,
-            color = if (selected) colors.accent else colors.textSecondary,
-        )
-    }
 }

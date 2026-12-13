@@ -45,6 +45,9 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import app.daybook.designsystem.LocalTouch
 
 /** The sign-in form; the password is never kept beyond a sign-in attempt. */
 data class SyncForm(
@@ -187,22 +190,23 @@ private fun SignInForm(viewModel: SyncSettingsViewModel, form: SyncForm, account
     fun push() = viewModel.edit { it.copy(server = server.text, email = email.text, password = password.text) }
 
     FormRow("Server", labelWidth) {
-        TextField(server, { server = it; push() }, Modifier.width(FieldWidth), placeholder = "https://sync.example.com")
+        TextField(server, { server = it; push() }, fieldWidth(), placeholder = "https://sync.example.com", keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, keepKeyboard = true)
     }
     FormRow("Email", labelWidth) {
-        TextField(email, { email = it; push() }, Modifier.width(FieldWidth))
+        TextField(email, { email = it; push() }, fieldWidth(), keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, keepKeyboard = true)
     }
     FormRow("Password", labelWidth) {
         TextField(
             password,
             { password = it; push() },
-            Modifier.width(FieldWidth),
+            fieldWidth(),
             visualTransformation = PasswordVisualTransformation(),
+            keyboardType = KeyboardType.Password,
             onSubmit = { viewModel.signIn(createAccount = false) },
         )
     }
     Row(
-        Modifier.padding(start = labelWidth + Spacing.s, top = Spacing.xs, bottom = Spacing.xs),
+        Modifier.padding(start = if (LocalTouch.current) 0.dp else labelWidth + Spacing.s, top = if (LocalTouch.current) Spacing.m else Spacing.xs, bottom = Spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -211,15 +215,26 @@ private fun SignInForm(viewModel: SyncSettingsViewModel, form: SyncForm, account
         if (form.busy) Text("Connecting…", color = Mizan.colors.textTertiary)
     }
     form.error?.let {
-        Text(it, Modifier.padding(start = labelWidth + Spacing.s, bottom = Spacing.xs), color = Mizan.colors.danger, maxLines = 2)
+        Text(it, Modifier.padding(start = if (LocalTouch.current) Spacing.xs else labelWidth + Spacing.s, bottom = Spacing.xs), color = Mizan.colors.danger, maxLines = 3)
     }
 }
 
 /** Text fields are sized for what goes in them, not stretched to the window. */
 private val FieldWidth = 320.dp
 
+/** A field's width: its own on a desktop, the screen's on a phone. */
+@Composable
+private fun fieldWidth(): Modifier = if (LocalTouch.current) Modifier.fillMaxWidth() else Modifier.width(FieldWidth)
+
 @Composable
 private fun FormRow(label: String, labelWidth: androidx.compose.ui.unit.Dp, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    if (LocalTouch.current) {
+        Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
+            Text(label, Modifier.padding(start = Spacing.xs, bottom = Spacing.xs), style = Mizan.type.caption, color = Mizan.colors.textSecondary)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = content)
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = Dimension.rowHeight).padding(horizontal = Spacing.s, vertical = Spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,

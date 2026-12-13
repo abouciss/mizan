@@ -51,18 +51,32 @@ again to renew it.
 ## The layout on a phone
 
 Below 600 points of width (any iPhone held upright), MIZAN is a journal rather than a
-workspace:
+workspace. It has its own touch language: larger type, rounded wells and cards for groups
+of rows, pill buttons, 44-point targets and haptics. The desktop keeps its own.
 
-- **Today** is a page for the day: the day as a heading, the greeting, a line to write a task
-  on, the schedule in time order with the present marked, then what is due and the week
-  ahead.
-- **The bar** at the bottom holds Today, Tasks, Calendar, Courses and Plan. Settings opens from
-  the journal's header.
-- **Rows** are 44 points tall, and a long press opens the menus that a right-click opens on
-  the desktop.
-- **Tasks:** the tabs become a *View* menu above the list.
-- **Courses:** the list and a course's page show one at a time.
-- **Calendar:** opens on the day; swipe sideways for the next or previous day.
+- **Today** is a page for the day: the weekday as a heading, the date and greeting, how much
+  is done, the week as a strip of days (tap one to open it on the Calendar), a line to write
+  a task on, the schedule as a timeline with the present marked, what is due in cards, and a
+  note for the day. The note is kept on the device, not synced.
+- **The dock** floats above the home indicator: Today, Tasks, Calendar, Courses and Plan, with
+  the open one named in a sage capsule, and a sage + beside it for a new task. It moves out
+  of the way while the keyboard is up, and every page ends with room to scroll clear of it.
+  Settings opens from the journal's header.
+- **Sheets, not dialogs:** a task, an event, a grade, a new course or a new calendar item
+  opens in a sheet from the bottom. Drag it down, tap outside it, or press ✕ to close it.
+- **Menus** are action sheets, from a long press or a "…" button. There are no keyboard
+  shortcut hints.
+- **Tasks:** swipe a task to the right to complete it (the circle does the same); tap it for
+  its details. View and grouping are chips above the list.
+- **Calendar:** like the iPhone's own. **Day** opens on today, with its week as a strip;
+  swipe sideways to turn the page. **Days** puts three days side by side and scrolls
+  sideways through them a day at a time, the hours scrolling together. **List** is every
+  day with something on it, one after another, its date pinned while you scroll. **Month**
+  is a grid of days with dots and the chosen day's agenda under it. Hold an empty hour to
+  add something there. (A desktop keeps its seven-day week.)
+- **Keyboard:** tap outside a field or pull the page down to put it away; Done always closes
+  it; changing tabs or closing a sheet never leaves it open. The app moves fields above the
+  keyboard itself (`OnFocusBehavior.DoNothing`), so the view is never shifted twice.
 - **At launch** the mark shows on sage for a moment.
 
 Turned sideways, or on an iPad, the app takes the desktop layout.

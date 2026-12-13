@@ -39,11 +39,9 @@ import app.daybook.designsystem.Checkbox
 import app.daybook.designsystem.CourseMark
 import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Dimension
-import app.daybook.designsystem.EmptyState
 import app.daybook.designsystem.Hairline
 import app.daybook.designsystem.ListRow
 import app.daybook.designsystem.ScreenHeader
-import androidx.compose.runtime.CompositionLocalProvider
 import app.daybook.designsystem.SectionHeader
 import app.daybook.designsystem.Spacing
 import app.daybook.designsystem.Text
@@ -51,7 +49,6 @@ import app.daybook.designsystem.TextField
 import app.daybook.designsystem.VerticalHairline
 import app.daybook.designsystem.courseColor
 import app.daybook.designsystem.valueOrNull
-import app.daybook.domain.formatDue
 import app.daybook.domain.formatDueRelative
 import app.daybook.domain.isOverdueAt
 import kotlinx.datetime.LocalDateTime
@@ -60,8 +57,26 @@ import app.daybook.domain.isoWeekNumber
 import app.daybook.domain.model.Course
 import app.daybook.domain.model.EventKind
 import app.daybook.feature.tasks.ActionNoticeHost
-import kotlinx.datetime.LocalDate
 import org.koin.compose.viewmodel.koinViewModel
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import app.daybook.designsystem.ActionSheet
+import app.daybook.designsystem.Card
+import app.daybook.designsystem.DockSpacer
+import app.daybook.designsystem.Icon
+import app.daybook.designsystem.LocalTouch
+import app.daybook.designsystem.MenuEntry
+import app.daybook.designsystem.MizanIcon
+import app.daybook.designsystem.Radius
+import app.daybook.designsystem.RoundButton
+import app.daybook.designsystem.Sheet
+import app.daybook.designsystem.SheetEnd
+import app.daybook.designsystem.SheetLabel
 
 private val ListWidth = 240.dp
 private val CompactListWidth = 180.dp
@@ -88,11 +103,10 @@ fun CoursesScreen(viewModel: CoursesViewModel = koinViewModel()) {
             val detail = state.detail
             when {
                 state.courses.valueOrNull?.isEmpty() == true -> FirstCourseCard(viewModel)
-                pageOpen && detail != null -> Column(Modifier.fillMaxSize()) {
-                    Button("‹ Courses", onClick = { pageOpen = false }, modifier = Modifier.padding(start = Spacing.s, top = Spacing.xs))
-                    AsyncContent(detail, onRetry = viewModel::retry, modifier = Modifier.weight(1f)) { CoursePage(it, state.now, compact = true, viewModel) }
+                pageOpen && detail != null -> AsyncContent(detail, onRetry = viewModel::retry, modifier = Modifier.fillMaxSize()) {
+                    CoursePage(it, state.now, compact = true, viewModel, onBack = { pageOpen = false })
                 }
-                else -> CourseList(state, viewModel, Modifier.fillMaxSize(), onOpen = open, onAdded = { pageOpen = true })
+                else -> PhoneCourseList(state, viewModel, onOpen = open, onAdded = { pageOpen = true })
             }
             ActionNoticeHost(state.notice, viewModel.interactions)
             return@BoxWithConstraints
@@ -172,28 +186,61 @@ private fun CourseItem(course: Course, selected: Boolean, nextDue: String?, onCl
 }
 
 @Composable
-private fun CoursePage(detail: CourseDetail, now: LocalDateTime, compact: Boolean, viewModel: CoursesViewModel) {
+private fun CoursePage(
+    detail: CourseDetail,
+    now: LocalDateTime,
+    compact: Boolean,
+    viewModel: CoursesViewModel,
+    /** On a phone: back to the list of courses. */
+    onBack: (() -> Unit)? = null,
+) {
     val today = now.date
     val course = detail.course
     val colors = Mizan.colors
+    val touch = LocalTouch.current
+    var actionsOpen by remember { mutableStateOf(false) }
     Column(
         Modifier
             .widthIn(max = Dimension.contentMaxWidth)
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = if (compact) Spacing.l else Spacing.xl, end = if (compact) Spacing.l else Spacing.xl, bottom = Spacing.xxl),
+            .padding(start = if (compact) Spacing.l else Spacing.xl, end = if (compact) Spacing.l else Spacing.xl, bottom = if (touch) 0.dp else Spacing.xxl),
     ) {
-            ScreenHeader(
+        ScreenHeader(
             course.name,
             subtitle = listOfNotNull(course.code, course.instructor, "Archived".takeIf { course.archived }).joinToString(" · ").ifEmpty { null },
+            navigation = onBack?.let { back -> { RoundButton(MizanIcon.Back, "Courses", back) } },
             trailing = {
-                Button(if (course.archived) "Restore" else "Archive", onClick = { viewModel.setArchived(course, !course.archived) }, color = colors.textSecondary)
+                if (touch) {
+                    RoundButton(MizanIcon.More, "Course actions", onClick = { actionsOpen = true })
+                } else {
+                    Button(if (course.archived) "Restore" else "Archive", onClick = { viewModel.setArchived(course, !course.archived) }, color = colors.textSecondary)
+                }
             },
         )
+        if (touch) CourseBand(course.id)
 
         SectionHeader("Schedule", inset = false, modifier = Modifier.padding(top = Spacing.s))
         if (detail.meetings.isEmpty()) {
             Quiet("No classes yet. Add them on the Calendar and choose this course.")
+        } else if (touch) {
+            Card {
+                detail.meetings.forEachIndexed { i, m ->
+                    ListRow(ruled = i < detail.meetings.lastIndex || detail.next != null) {
+                        Column(Modifier.padding(vertical = Spacing.s)) {
+                            Text(m.days)
+                            Text(
+                                listOfNotNull(m.time, m.kind.label.takeIf { m.kind != EventKind.Class }, m.location).joinToString(" · "),
+                                style = Mizan.type.caption,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
+                }
+                detail.next?.let {
+                    ListRow(ruled = false) { Text("Next: $it", style = Mizan.type.caption, color = colors.accent, maxLines = 2) }
+                }
+            }
         } else {
             detail.meetings.forEach { m ->
                 InfoRow(m.days) {
@@ -208,7 +255,7 @@ private fun CoursePage(detail: CourseDetail, now: LocalDateTime, compact: Boolea
         if (detail.upcoming.isEmpty()) {
             Quiet(if (detail.coursework.isEmpty()) "No assignments or exams. Add them on the Calendar." else "Nothing due. Everything submitted.")
         } else {
-            detail.upcoming.forEach { CourseworkRow(it, compact, viewModel) }
+            Grouped { detail.upcoming.forEachIndexed { i, w -> CourseworkRow(w, compact, viewModel, ruled = i < detail.upcoming.lastIndex) } }
         }
 
         SectionHeader("Grades", detail = detail.grades.size.takeIf { it > 0 }?.toString(), inset = false, modifier = Modifier.padding(top = Spacing.l))
@@ -218,28 +265,150 @@ private fun CoursePage(detail: CourseDetail, now: LocalDateTime, compact: Boolea
         if (detail.study.isEmpty) {
             Quiet("Nothing logged in the last $StudyWeeksShown weeks. Log study from the Plan.")
         } else {
-            StudyChart(detail.study, course.id, compact)
+            Grouped { StudyChart(detail.study, course.id, compact) }
         }
 
         if (detail.tasks.isNotEmpty()) {
             SectionHeader("Open tasks", detail = detail.tasks.size.toString(), inset = false, modifier = Modifier.padding(top = Spacing.l))
-            detail.tasks.forEach { task ->
-                ListRow(
+            Grouped { detail.tasks.forEachIndexed { i, task ->
+                if (touch) {
+                    ListRow(ruled = i < detail.tasks.lastIndex) {
+                        Column(Modifier.padding(vertical = Spacing.s)) {
+                            Text(task.title, maxLines = 2)
+                            Text(
+                                listOfNotNull(task.dueDate?.let { formatDueRelative(it, task.dueTime, now) }, task.estimateMinutes?.let(::formatDuration)).joinToString(" · ").ifEmpty { "No date" },
+                                style = Mizan.type.caption,
+                                color = if (task.isOverdueAt(now)) colors.danger else colors.textSecondary,
+                            )
+                        }
+                    }
+                } else ListRow(
+                    ruled = i < detail.tasks.lastIndex,
                     trailing = {
                         task.estimateMinutes?.let { Text(formatDuration(it), style = Mizan.type.numeric, color = colors.textTertiary) }
                         task.dueDate?.let { Text(formatDueRelative(it, task.dueTime, now).orEmpty(), style = Mizan.type.numeric, color = if (task.isOverdueAt(now)) colors.danger else colors.textSecondary) }
                     },
                 ) { Text(task.title) }
-            }
+            } }
         }
 
         if (detail.finished.isNotEmpty()) {
             SectionHeader("Submitted", detail = detail.finished.size.toString(), inset = false, modifier = Modifier.padding(top = Spacing.l))
-            detail.finished.forEach { CourseworkRow(it, compact, viewModel) }
+            Grouped { detail.finished.forEachIndexed { i, w -> CourseworkRow(w, compact, viewModel, ruled = i < detail.finished.lastIndex) } }
         }
 
         SectionHeader("Details", inset = false, modifier = Modifier.padding(top = Spacing.l))
-        CourseFields(course, viewModel)
+        Grouped { CourseFields(course, viewModel) }
+        if (touch) DockSpacer()
+    }
+    if (actionsOpen) {
+        ActionSheet(
+            listOf(
+                MenuEntry.Item(if (course.archived) "Restore course" else "Archive course") { viewModel.setArchived(course, !course.archived) },
+            ),
+            onDismiss = { actionsOpen = false },
+            title = course.name,
+        )
+    }
+}
+
+/** On a phone, a group of rows sits on a card; on a desktop it stays on the page. */
+@Composable
+private fun Grouped(content: @Composable () -> Unit) {
+    if (LocalTouch.current) Card { content() } else content()
+}
+
+/** The course's colour as a band under its title, so the page reads as that course's. */
+@Composable
+private fun CourseBand(courseId: String) {
+    val tone = courseColor(courseId) ?: return
+    Box(Modifier.padding(top = Spacing.xs, bottom = Spacing.s).width(48.dp).height(4.dp).background(tone, RoundedCornerShape(Radius.pill)))
+}
+
+/**
+ * The courses on a phone: each active course a card of its own, its colour down the
+ * edge, its code and what is next due; archived ones quieter below. New courses are
+ * named in a sheet, from + in the header.
+ */
+@Composable
+private fun PhoneCourseList(state: CoursesUiState, viewModel: CoursesViewModel, onOpen: (String) -> Unit, onAdded: () -> Unit) {
+    var adding by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l)) {
+        ScreenHeader(
+            "Courses",
+            subtitle = countLabel(state),
+            trailing = { RoundButton(MizanIcon.Add, "Add course", onClick = { adding = true }) },
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            state.active.forEach { CourseCard(it, state.nextDue[it.id]) { onOpen(it.id) } }
+        }
+        if (state.archived.isNotEmpty()) {
+            SectionHeader("Archived")
+            Card {
+                state.archived.forEachIndexed { i, course ->
+                    ListRow(onClick = { onOpen(course.id) }, ruled = i < state.archived.lastIndex, leading = { CourseMark(course.id) }) {
+                        Text(course.name, color = Mizan.colors.textSecondary)
+                    }
+                }
+            }
+        }
+        DockSpacer()
+    }
+    if (adding) {
+        AddCourseSheet(viewModel, onDismiss = { adding = false }, onAdded = { adding = false; onAdded() })
+    }
+}
+
+@Composable
+private fun CourseCard(course: Course, nextDue: String?, onClick: () -> Unit) {
+    val colors = Mizan.colors
+    val tone = courseColor(course.id) ?: colors.textTertiary
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(RoundedCornerShape(Radius.large))
+            .background(colors.card)
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Box(Modifier.width(6.dp).fillMaxHeight().background(tone))
+        Column(Modifier.weight(1f).padding(horizontal = Spacing.l, vertical = Spacing.l)) {
+            Text(course.name, style = Mizan.type.heading, maxLines = 2)
+            val about = listOfNotNull(course.code, course.instructor).joinToString(" · ")
+            if (about.isNotEmpty()) Text(about, Modifier.padding(top = Spacing.xxs), style = Mizan.type.caption, color = colors.textSecondary)
+            Text(
+                nextDue ?: "Nothing due",
+                Modifier.padding(top = Spacing.s),
+                style = Mizan.type.caption,
+                color = when {
+                    nextDue == null -> colors.textTertiary
+                    "overdue" in nextDue -> colors.danger
+                    else -> colors.accent
+                },
+            )
+        }
+        Box(Modifier.fillMaxHeight().padding(end = Spacing.l), contentAlignment = Alignment.Center) {
+            Icon(MizanIcon.Forward, colors.textTertiary, size = 18.dp)
+        }
+    }
+}
+
+/** A new course: its name, and its code and instructor if you have them. */
+@Composable
+private fun AddCourseSheet(viewModel: CoursesViewModel, onDismiss: () -> Unit, onAdded: () -> Unit) {
+    var name by remember { mutableStateOf(TextFieldValue("")) }
+    var code by remember { mutableStateOf(TextFieldValue("")) }
+    var instructor by remember { mutableStateOf(TextFieldValue("")) }
+    val submit = { if (name.text.isNotBlank() && viewModel.add(name.text, code.text, instructor.text)) onAdded() }
+    Sheet(onDismiss = onDismiss, title = "New course") {
+        SheetLabel("Name")
+        TextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = "e.g. Linear Algebra", capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next, keepKeyboard = true)
+        SheetLabel("Code")
+        TextField(code, { code = it }, Modifier.fillMaxWidth(), placeholder = "e.g. MATH 221 (optional)", capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next, keepKeyboard = true)
+        SheetLabel("Instructor")
+        TextField(instructor, { instructor = it }, Modifier.fillMaxWidth(), placeholder = "Optional", capitalization = KeyboardCapitalization.Words, onSubmit = submit)
+        Button("Add course", onClick = submit, style = ButtonStyle.Primary, enabled = name.text.isNotBlank(), modifier = Modifier.fillMaxWidth().padding(top = Spacing.xl))
+        SheetEnd()
     }
 }
 
@@ -249,8 +418,12 @@ private fun Quiet(text: String) {
 }
 
 @Composable
-private fun InfoRow(label: String, content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = Dimension.rowHeight).padding(horizontal = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+private fun InfoRow(label: String, content: @Composable RowScope.() -> Unit) {
+    val touch = LocalTouch.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = if (touch) Dimension.touchRowHeight + Spacing.s else Dimension.rowHeight).padding(horizontal = if (touch) Spacing.l else Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, Modifier.width(LabelColumn), color = Mizan.colors.textSecondary)
         content()
     }
@@ -325,9 +498,10 @@ private fun Figure(label: String, value: String) {
  * estimate has been studied so far and when it's due.
  */
 @Composable
-private fun CourseworkRow(work: Coursework, compact: Boolean, viewModel: CoursesViewModel) {
+private fun CourseworkRow(work: Coursework, compact: Boolean, viewModel: CoursesViewModel, ruled: Boolean = true) {
     val colors = Mizan.colors
     ListRow(
+        ruled = ruled,
         leading = { work.assignment?.let { a -> Checkbox(a.isSubmitted, onCheckedChange = { viewModel.toggleSubmitted(a) }) } },
         trailing = {
             if (work.isExam) Text("Exam", style = Mizan.type.label, color = colors.textSecondary)
@@ -437,7 +611,9 @@ private fun CourseFields(course: Course, viewModel: CoursesViewModel) {
                 value = value,
                 onValueChange = set,
                 onSubmit = save,
-                modifier = Modifier.width(320.dp).onFocusChanged {
+                bare = LocalTouch.current,
+                capitalization = if (label == "Code") KeyboardCapitalization.Characters else KeyboardCapitalization.Words,
+                modifier = (if (LocalTouch.current) Modifier.weight(1f) else Modifier.width(320.dp)).onFocusChanged {
                     if (focused && !it.isFocused) save()
                     focused = it.isFocused
                 },

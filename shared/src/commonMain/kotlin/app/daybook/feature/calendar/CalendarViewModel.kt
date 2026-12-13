@@ -97,7 +97,8 @@ data class CalendarUiState(
         get() = when (view) {
             CalendarView.Day -> formatLongDate(anchor) + (if (anchor.year != today.year) " ${anchor.year}" else "") + " · Week ${isoWeekNumber(anchor)}"
             CalendarView.Week -> visibleRange(view, anchor).let { (from, to) -> formatDateSpan(from, to) + " · Week ${isoWeekNumber(from)}" }
-            CalendarView.Month -> formatMonthYear(anchor)
+            CalendarView.Month, CalendarView.Days -> formatMonthYear(anchor)
+            CalendarView.List -> visibleRange(view, anchor).let { (from, to) -> formatDateSpan(from, to) }
         }
 
     val showsToday: Boolean get() = showsToday(view, anchor, today)

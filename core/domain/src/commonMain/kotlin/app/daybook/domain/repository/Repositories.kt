@@ -269,4 +269,13 @@ interface SettingsRepository {
     /** What greetings call the user; empty when not set. */
     val displayName: Flow<String>
     suspend fun setDisplayName(name: String)
+
+    /**
+     * A free note for [date]: how the day went, what to remember. Empty when none. Kept on
+     * this device only: sync carries preferences, not these.
+     */
+    fun dayNote(date: LocalDate): Flow<String>
+
+    /** Saves the note for [date]; blank text removes it. */
+    suspend fun setDayNote(date: LocalDate, text: String)
 }

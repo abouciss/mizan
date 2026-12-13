@@ -1,5 +1,7 @@
 package app.daybook.feature.plan
 
+import app.daybook.feature.tasks.LocalFieldInset
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,6 +74,19 @@ import app.daybook.feature.tasks.ActionNoticeHost
 import app.daybook.feature.tasks.handleUndoKey
 import kotlinx.datetime.daysUntil
 import org.koin.compose.viewmodel.koinViewModel
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.draw.clip
+import app.daybook.designsystem.Card
+import app.daybook.designsystem.DockSpacer
+import app.daybook.designsystem.GroupPosition
+import app.daybook.designsystem.LocalTouch
+import app.daybook.designsystem.MizanIcon
+import app.daybook.designsystem.Radius
+import app.daybook.designsystem.RoundButton
+import app.daybook.designsystem.Sheet
+import app.daybook.designsystem.groupCell
+import app.daybook.designsystem.rememberHaptics
 
 private val SideBySideMinWidth = 840.dp
 private val PaneWidth = 320.dp
@@ -85,6 +100,10 @@ private val TimeColumn = 112.dp
 @Composable
 fun PlanScreen(viewModel: PlanViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    if (LocalTouch.current) {
+        PhonePlan(state, viewModel)
+        return
+    }
     val listFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { listFocus.requestFocus() }
     val paneOpen = state.showHours || state.selectedItem != null
@@ -288,14 +307,31 @@ private fun ItemRow(entry: ItemPlan, content: PlanContent, state: PlanUiState, v
 private fun PlanOverview(content: PlanContent, state: PlanUiState, modifier: Modifier) {
     val colors = Mizan.colors
     val limit = state.preferences.dailyLimitMinutes.coerceAtLeast(1)
-    fun courseOf(s: PlannedSession) = content.item(s.itemId)?.item?.courseId
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.xl)) {
+        OverviewBody(content, state)
+    }
+}
+
+/** How full each day is against the limit, by course, then the planned time by course. */
+@Composable
+private fun OverviewBody(content: PlanContent, state: PlanUiState) {
+    val colors = Mizan.colors
+    val limit = state.preferences.dailyLimitMinutes.coerceAtLeast(1)
+    val touch = LocalTouch.current
+    fun courseOf(s: PlannedSession) = content.item(s.itemId)?.item?.courseId
+    run {
         SectionHeader("By day", detail = "limit ${formatDuration(limit)}", inset = false)
         content.days.forEach { day ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 26.dp).padding(horizontal = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = if (touch) 36.dp else 26.dp).padding(horizontal = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                 Text(formatRelativeDate(day.date, state.today), Modifier.width(76.dp), style = Mizan.type.caption, color = colors.textSecondary)
                 // One segment per course, in its colour, on a track as long as the daily limit.
-                Row(Modifier.weight(1f).height(6.dp).background(colors.border.copy(alpha = 0.5f), RoundedCornerShape(1.dp))) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .height(if (touch) 8.dp else 6.dp)
+                        .clip(RoundedCornerShape(if (touch) Radius.pill else 1.dp))
+                        .background(colors.border.copy(alpha = 0.5f)),
+                ) {
                     day.sessions.groupBy(::courseOf).forEach { (courseId, sessions) ->
                         val share = sessions.sumOf { it.minutes }.toFloat() / maxOf(limit, day.minutes)
                         Box(Modifier.weight(share).fillMaxHeight().background(courseColor(courseId) ?: colors.textTertiary))
@@ -337,4 +373,128 @@ internal fun PaneTitle(text: String, sub: String?) {
     }
     Hairline()
     Spacer(Modifier.height(Spacing.s))
+}
+
+/**
+ * The plan on a phone: the title with Study hours and Replan as round buttons, why the
+ * plan is as it is on a card, what needs attention, then each day's sessions as a card
+ * of two-line rows and how the days fill up. What you tap opens in a sheet.
+ */
+@Composable
+private fun PhonePlan(state: PlanUiState, viewModel: PlanViewModel) {
+    val haptics = rememberHaptics()
+    val today = state.today
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = Spacing.l)) {
+            ScreenHeader(
+                "Plan",
+                subtitle = subtitle(state),
+                trailing = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        RoundButton(MizanIcon.Clock, "Study hours", onClick = { viewModel.toggleHours() })
+                        RoundButton(MizanIcon.Replan, "Replan", onClick = { haptics.confirm(); viewModel.replan() })
+                    }
+                },
+            )
+            AsyncContent(state.content, onRetry = viewModel::retry, modifier = Modifier.weight(1f)) { content ->
+                LazyColumn(Modifier.fillMaxSize()) {
+                    if (content.plan.items.isEmpty()) {
+                        item(key = "empty") {
+                            EmptyState("Nothing to plan yet. Give an assignment or an exam an estimate, or a task a due date and an estimate.")
+                        }
+                    } else {
+                        item(key = "why") {
+                            Card(Modifier.padding(top = Spacing.xs)) { Box(Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs)) { Why(content) } }
+                        }
+                    }
+                    if (content.attention.isNotEmpty()) {
+                        item(key = "attention-header") {
+                            SectionHeader("Needs attention", detail = content.attention.size.toString(), color = Mizan.colors.danger)
+                        }
+                        groupedItems(content.attention, { "attention:" + it.item.id }) { entry, ruled -> TouchItemRow(entry, content, state, viewModel, ruled) }
+                    }
+                    for (day in content.days) {
+                        item(key = "day:${day.date}") {
+                            val label = if (today.daysUntil(day.date) in 0..1) "${formatRelativeDate(day.date, today)} · ${formatDate(day.date, today)}" else formatDate(day.date, today)
+                            SectionHeader(label, detail = formatDuration(day.minutes))
+                        }
+                        groupedItems(day.sessions, { "session:" + it.key }) { session, ruled -> TouchSessionRow(session, content, state, viewModel, ruled) }
+                    }
+                    if (content.onTrack.isNotEmpty()) {
+                        item(key = "ontrack-header") { SectionHeader("On track", detail = content.onTrack.size.toString()) }
+                        groupedItems(content.onTrack, { "ontrack:" + it.item.id }) { entry, ruled -> TouchItemRow(entry, content, state, viewModel, ruled) }
+                    }
+                    if (content.days.isNotEmpty()) {
+                        item(key = "overview") {
+                            Card(Modifier.padding(top = Spacing.l)) { Column(Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs)) { OverviewBody(content, state) } }
+                        }
+                    }
+                    item(key = "end") { DockSpacer() }
+                }
+            }
+        }
+        ActionNoticeHost(state.notice, viewModel.interactions)
+    }
+    val item = state.selectedItem
+    when {
+        item != null -> Sheet(onDismiss = { viewModel.select(null) }, title = if (state.selectedSession != null) "Session" else item.item.kind.label) {
+            CompositionLocalProvider(LocalFieldInset provides 0.dp) { PlanItemDetails(item, state, viewModel, onDone = {}, Modifier) }
+        }
+        state.showHours -> Sheet(onDismiss = { viewModel.toggleHours() }, title = "Study hours") {
+            CompositionLocalProvider(LocalFieldInset provides 0.dp) { StudyHoursPane(state.preferences, viewModel, onDone = {}, Modifier) }
+        }
+    }
+}
+
+/** Rows that together make one card, each knowing whether a rule closes it. */
+private fun <T> LazyListScope.groupedItems(list: List<T>, key: (T) -> Any, row: @Composable (T, Boolean) -> Unit) {
+    itemsIndexed(list, key = { _, it -> key(it) }) { i, entry ->
+        val position = GroupPosition.of(i, list.size)
+        Box(Modifier.groupCell(position, Mizan.colors)) { row(entry, !position.isLast) }
+    }
+}
+
+@Composable
+private fun TouchSessionRow(session: PlannedSession, content: PlanContent, state: PlanUiState, viewModel: PlanViewModel, ruled: Boolean) {
+    val entry = content.item(session.itemId) ?: return
+    val colors = Mizan.colors
+    val past = session.end <= state.now
+    val current = !past && session.start <= state.now
+    ListRow(onClick = { viewModel.select(session.itemId, session.key) }, ruled = ruled) {
+        Row(Modifier.padding(vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(entry.item.title, color = if (past) colors.textTertiary else colors.textPrimary, maxLines = 2)
+                Text(
+                    listOfNotNull(
+                        formatTimeRange(session.start.time, session.end.time),
+                        "Exam".takeIf { entry.item.kind == WorkKind.Exam },
+                        content.courseLabel(entry),
+                        "${session.part}/${session.parts}".takeIf { session.parts > 1 },
+                    ).joinToString(" · "),
+                    style = Mizan.type.caption,
+                    color = if (current) colors.accent else colors.textSecondary,
+                )
+            }
+            CourseMark(entry.item.courseId, Modifier.padding(start = Spacing.s))
+        }
+    }
+}
+
+@Composable
+private fun TouchItemRow(entry: ItemPlan, content: PlanContent, state: PlanUiState, viewModel: PlanViewModel, ruled: Boolean) {
+    val colors = Mizan.colors
+    val (status, danger) = statusText(entry)
+    ListRow(onClick = { viewModel.select(entry.item.id) }, ruled = ruled) {
+        Column(Modifier.padding(vertical = Spacing.s)) {
+            Text(entry.item.title, maxLines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    listOfNotNull(formatDeadlineShort(entry.item.deadline, state.today), content.courseLabel(entry)).joinToString(" · ") + "  ·  ",
+                    style = Mizan.type.caption,
+                    color = colors.textSecondary,
+                )
+                Text(status, style = Mizan.type.caption, color = if (danger) colors.danger else colors.textTertiary)
+            }
+        }
+    }
 }

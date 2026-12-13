@@ -250,7 +250,31 @@ fun LocalTime.minutesOfDay(): Int = hour * 60 + minute
 
 // region Views and navigation
 
-enum class CalendarView(val label: String) { Day("Day"), Week("Week"), Month("Month") }
+/**
+ * How the calendar shows time. A desktop has [Day], [Week] and [Month]. A phone has
+ * [Day], [Days] and [List] instead of the week, as the iPhone's own calendar does, and
+ * [Month].
+ */
+enum class CalendarView(val label: String) {
+    Day("Day"),
+    Week("Week"),
+    Month("Month"),
+
+    /** Days side by side, a few to the screen, scrolled sideways a day at a time; [anchor][visibleRange] is the first shown. */
+    Days("Days"),
+
+    /** Everything from the anchor on, a day after another, for [ListDays] days. */
+    List("List"),
+    ;
+
+    companion object {
+        val desktop = listOf(Day, Week, Month)
+        val phone = listOf(Day, Days, List, Month)
+    }
+}
+
+/** How many days the list view reads at a time. */
+const val ListDays = 42
 
 /** The first day of the week containing this date. */
 fun LocalDate.startOfWeek(): LocalDate =
@@ -264,6 +288,10 @@ fun datesBetween(start: LocalDate, end: LocalDate): List<LocalDate> =
 fun visibleRange(view: CalendarView, anchor: LocalDate): Pair<LocalDate, LocalDate> = when (view) {
     CalendarView.Day -> anchor to anchor
     CalendarView.Week -> anchor.startOfWeek().let { it to it.plus(6, DateTimeUnit.DAY) }
+    // The anchor's week and one either side, so the strip can be scrolled past its first
+    // and last day before the next weeks are read.
+    CalendarView.Days -> anchor.startOfWeek().let { it.minus(7, DateTimeUnit.DAY) to it.plus(13, DateTimeUnit.DAY) }
+    CalendarView.List -> anchor to anchor.plus(ListDays - 1, DateTimeUnit.DAY)
     CalendarView.Month -> {
         val first = LocalDate(anchor.year, anchor.month, 1)
         val last = first.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
@@ -279,13 +307,19 @@ fun visibleRange(view: CalendarView, anchor: LocalDate): Pair<LocalDate, LocalDa
 fun stepAnchor(view: CalendarView, anchor: LocalDate, steps: Int): LocalDate = when (view) {
     CalendarView.Day -> anchor.plus(steps, DateTimeUnit.DAY)
     CalendarView.Week -> anchor.plus(steps * 7, DateTimeUnit.DAY)
+    CalendarView.Days -> anchor.plus(steps * DaysStep, DateTimeUnit.DAY)
+    CalendarView.List -> anchor.plus(steps * ListDays, DateTimeUnit.DAY)
     CalendarView.Month -> anchor.plusMonthsClamped(steps)
 }
+
+/** Days the multi-day view moves by per step: as many as a phone shows at once. */
+const val DaysStep = 3
 
 /** Whether [anchor] is in the period the view shows around [today]. */
 fun showsToday(view: CalendarView, anchor: LocalDate, today: LocalDate): Boolean = when (view) {
     CalendarView.Day -> anchor == today
     CalendarView.Week -> anchor.startOfWeek() == today.startOfWeek()
+    CalendarView.Days, CalendarView.List -> anchor == today
     CalendarView.Month -> anchor.year == today.year && anchor.month == today.month
 }
 

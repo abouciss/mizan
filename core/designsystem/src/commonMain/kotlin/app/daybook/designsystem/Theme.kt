@@ -25,6 +25,8 @@ import org.jetbrains.compose.resources.Font
 
 private val LocalColors = staticCompositionLocalOf { DarkColors }
 private val LocalTypography = staticCompositionLocalOf<MizanTypography> { error("MizanTheme missing") }
+/** The phone's scale, held ready so [ProvideTouch] can swap it in without reloading fonts. */
+private val LocalTouchTypography = staticCompositionLocalOf<MizanTypography> { error("MizanTheme missing") }
 
 /** Colour for text and glyphs when a component doesn't set one explicitly. */
 val LocalContentColor = compositionLocalOf { Color.Unspecified }
@@ -54,15 +56,30 @@ fun MizanTheme(dark: Boolean, content: @Composable () -> Unit) {
     val mono = FontFamily(Font(Res.font.mono_regular, FontWeight.Normal))
     val arabic = FontFamily(Font(Res.font.arabic_regular, FontWeight.Normal))
     val typography = remember(serif, sans, mono, arabic) { mizanTypography(serif, sans, mono, arabic) }
+    val touchTypography = remember(serif, sans, mono, arabic) { mizanTouchTypography(serif, sans, mono, arabic) }
     val indication = remember(colors) { StateLayerIndication(colors.hover, colors.pressed, colors.accent) }
     val selection = remember(colors) { TextSelectionColors(handleColor = colors.accent, backgroundColor = colors.accent.copy(alpha = 0.32f)) }
 
     CompositionLocalProvider(
         LocalColors provides colors,
         LocalTypography provides typography,
+        LocalTouchTypography provides touchTypography,
         LocalContentColor provides colors.textPrimary,
         LocalIndication provides indication,
         LocalTextSelectionColors provides selection,
+        content = content,
+    )
+}
+
+/**
+ * Marks what follows as a touch screen ([LocalTouch]) and sets it in the phone's type
+ * scale. The desktop never calls this with true.
+ */
+@Composable
+fun ProvideTouch(touch: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalTouch provides touch,
+        LocalTypography provides if (touch) LocalTouchTypography.current else LocalTypography.current,
         content = content,
     )
 }

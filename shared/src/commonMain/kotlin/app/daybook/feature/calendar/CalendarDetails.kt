@@ -1,5 +1,8 @@
 package app.daybook.feature.calendar
 
+import app.daybook.feature.tasks.LocalFieldInset
+import app.daybook.feature.tasks.TaskDetailsSheet
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +55,9 @@ import app.daybook.feature.tasks.LabelWidth
 import app.daybook.feature.tasks.TaskDetails
 import app.daybook.feature.tasks.Timestamps
 import kotlinx.datetime.TimeZone
+import androidx.compose.ui.unit.dp
+import app.daybook.designsystem.LocalTouch
+import app.daybook.designsystem.Sheet
 
 /*
  * The calendar's details pane. It edits whatever is selected: an event (with the
@@ -61,6 +67,10 @@ import kotlinx.datetime.TimeZone
 
 @Composable
 internal fun CalendarDetails(state: CalendarUiState, viewModel: CalendarViewModel, onDone: () -> Unit, modifier: Modifier) {
+    if (LocalTouch.current) {
+        CalendarDetailsSheet(state, viewModel)
+        return
+    }
     Box(modifier) {
         val occurrence = state.selectedOccurrence
         val task = state.selectedTask
@@ -92,7 +102,7 @@ private fun EventDetails(o: EventOccurrence, state: CalendarUiState, viewModel: 
     fun save(change: (app.daybook.domain.EventEdit) -> app.daybook.domain.EventEdit) = viewModel.updateEvent(o, change)
     val key = o.key to o
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.m)) {
+    Column(Modifier.detailsColumn()) {
         if (o.isRepeating) {
             SegmentedControl(
                 EditScope.entries,
@@ -265,7 +275,7 @@ private fun EventDetails(o: EventOccurrence, state: CalendarUiState, viewModel: 
             scope == EditScope.Following -> "Delete this and following"
             else -> "Delete all events"
         }
-        Button(deleteLabel, onClick = { viewModel.deleteEvent(o) }, color = colors.danger, modifier = Modifier.offset(x = -Spacing.m))
+        Button(deleteLabel, onClick = { viewModel.deleteEvent(o) }, color = colors.danger, modifier = Modifier.offset(x = if (LocalTouch.current) 0.dp else -Spacing.m).padding(top = if (LocalTouch.current) Spacing.l else 0.dp))
         Box(Modifier.padding(top = Spacing.m)) {
             Timestamps(today, "Created" to o.event.createdAt, "Modified" to o.event.updatedAt.takeIf { it != o.event.createdAt })
         }
@@ -318,8 +328,8 @@ private fun AssignmentDetails(a: Assignment, state: CalendarUiState, viewModel: 
     val colors = Mizan.colors
     val today = state.today
     fun reject(message: String) = viewModel.interactions.showNotice(ActionNotice(message, isError = true))
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.m)) {
-        Text("Assignment", style = Mizan.type.caption, color = colors.textTertiary)
+    Column(Modifier.detailsColumn()) {
+        if (!LocalTouch.current) Text("Assignment", style = Mizan.type.caption, color = colors.textTertiary)
         CommitField(
             key = a.id to a.title,
             initial = a.title,
@@ -367,7 +377,7 @@ private fun AssignmentDetails(a: Assignment, state: CalendarUiState, viewModel: 
             }
         }
         Hairline(Modifier.padding(vertical = Spacing.m))
-        Button("Delete assignment", onClick = { viewModel.deleteAssignment(a.id) }, color = colors.danger, modifier = Modifier.offset(x = -Spacing.m))
+        Button("Delete assignment", onClick = { viewModel.deleteAssignment(a.id) }, color = colors.danger, modifier = Modifier.offset(x = if (LocalTouch.current) 0.dp else -Spacing.m).padding(top = if (LocalTouch.current) Spacing.l else 0.dp))
         Box(Modifier.fillMaxWidth().padding(top = Spacing.m)) {
             Timestamps(today, "Created" to a.createdAt, "Submitted" to a.submittedAt)
         }
@@ -400,4 +410,36 @@ private fun minutesBetween(start: kotlinx.datetime.LocalTime, end: kotlinx.datet
 private fun addMinutes(start: kotlinx.datetime.LocalTime, minutes: Int): kotlinx.datetime.LocalTime? {
     val total = start.hour * 60 + start.minute + minutes
     return if (total < 24 * 60) kotlinx.datetime.LocalTime(total / 60, total % 60) else null
+}
+
+/** A details pane's column: scrolled in its pane on a desktop; on a phone the sheet scrolls it. */
+@Composable
+private fun Modifier.detailsColumn(): Modifier =
+    if (LocalTouch.current) fillMaxWidth().padding(horizontal = Spacing.xs) else fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.m)
+
+/**
+ * The selection's details on a phone, in a sheet over the calendar: closing it clears
+ * the selection. A task gets the same sheet it has everywhere else.
+ */
+@Composable
+private fun CalendarDetailsSheet(state: CalendarUiState, viewModel: CalendarViewModel) {
+    val close = { viewModel.select(null) }
+    val occurrence = state.selectedOccurrence
+    val task = state.selectedTask
+    val assignment = state.selectedAssignment
+    when {
+        task != null -> TaskDetailsSheet(task, state.today, state.courses, state.courseNames, viewModel.interactions, onDismiss = close)
+        occurrence != null -> Sheet(
+            onDismiss = close,
+            title = occurrence.kind.label,
+        ) {
+            CompositionLocalProvider(LocalFieldInset provides 0.dp) { EventDetails(occurrence, state, viewModel, onDone = {}) }
+        }
+        assignment != null -> Sheet(
+            onDismiss = close,
+            title = "Assignment",
+        ) {
+            CompositionLocalProvider(LocalFieldInset provides 0.dp) { AssignmentDetails(assignment, state, viewModel, onDone = {}) }
+        }
+    }
 }

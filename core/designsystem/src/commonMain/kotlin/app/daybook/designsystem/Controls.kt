@@ -1,69 +1,84 @@
 package app.daybook.designsystem
 
-import androidx.compose.runtime.getValue
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 enum class ButtonStyle { Primary, Secondary, Plain }
 
 /**
- * Compact button with the small radius. Primary (ivory on sage) is reserved for the one
- * main action of a surface; Secondary is outlined; most buttons are Plain text.
+ * A button. On the desktop: compact, with the small radius; Primary (ivory on sage) is
+ * reserved for the one main action of a surface, Secondary is outlined, most are Plain
+ * text. On a phone the same three become a sage capsule, a tonal capsule and a sage word,
+ * tall enough for a thumb, and give a little under the finger.
  */
 @Composable
 fun Button(
@@ -73,7 +88,12 @@ fun Button(
     style: ButtonStyle = ButtonStyle.Plain,
     enabled: Boolean = true,
     color: Color = Color.Unspecified,
+    icon: MizanIcon? = null,
 ) {
+    if (LocalTouch.current) {
+        TouchButton(text, onClick, modifier, style, enabled, color, icon)
+        return
+    }
     val colors = Mizan.colors
     val shape = RoundedCornerShape(Radius.small)
     val (background, content) = when (style) {
@@ -82,7 +102,7 @@ fun Button(
     }
     Box(
         modifier
-            .height(if (LocalTouch.current) Dimension.touchRowHeight - Spacing.s else Dimension.controlHeight)
+            .height(Dimension.controlHeight)
             .defaultMinSize(minWidth = Dimension.controlHeight)
             .alpha(if (enabled) 1f else DisabledAlpha)
             .background(background, shape)
@@ -95,12 +115,97 @@ fun Button(
     }
 }
 
+@Composable
+private fun TouchButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    style: ButtonStyle,
+    enabled: Boolean,
+    color: Color,
+    icon: MizanIcon?,
+) {
+    val colors = Mizan.colors
+    val shape = RoundedCornerShape(Radius.pill)
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 0.96f else 1f, spring(stiffness = Spring.StiffnessMedium))
+    val (background, content) = when (style) {
+        ButtonStyle.Primary -> colors.accent to colors.onAccent
+        ButtonStyle.Secondary -> colors.accentSubtle to colors.accent
+        ButtonStyle.Plain -> Color.Transparent to colors.accent
+    }
+    val ink = if (color != Color.Unspecified) color else content
+    Row(
+        modifier
+            .height(if (style == ButtonStyle.Plain) Dimension.touchRowHeight else Dimension.touchControlHeight)
+            .defaultMinSize(minWidth = Dimension.touchRowHeight)
+            .graphicsLayer { scaleX = press; scaleY = press }
+            .alpha(if (enabled) 1f else DisabledAlpha)
+            .clip(shape)
+            .background(background)
+            .clickable(enabled = enabled, interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (style == ButtonStyle.Plain) Spacing.s else Spacing.l + Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        if (icon != null) Icon(icon, ink, Modifier.padding(end = Spacing.s), size = 20.dp)
+        Text(text, style = Mizan.type.bodyStrong, color = ink)
+    }
+}
+
+/**
+ * A round button holding one icon, for a phone's top bar and sheets: a soft disc of
+ * [MizanColors.card] (or none, when [tonal] is false), 44 points across. [label] names it
+ * for VoiceOver.
+ */
+@Composable
+fun RoundButton(
+    icon: MizanIcon,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tonal: Boolean = true,
+    tint: Color = Mizan.colors.textPrimary,
+    size: Dp = Dimension.touchRowHeight,
+    enabled: Boolean = true,
+) {
+    val colors = Mizan.colors
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 0.9f else 1f, spring(stiffness = Spring.StiffnessMedium))
+    Box(
+        modifier
+            .size(size)
+            .graphicsLayer { scaleX = press; scaleY = press }
+            .alpha(if (enabled) 1f else DisabledAlpha)
+            .clip(CircleShape)
+            .background(if (tonal) colors.card else Color.Transparent)
+            .semantics { contentDescription = label }
+            .clickable(enabled = enabled, interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, tint, size = size * 0.48f)
+    }
+}
+
 /** A square button showing only a glyph, e.g. previous / next. [label] names it for accessibility. */
 @Composable
 fun IconButton(glyph: Glyph, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    if (LocalTouch.current) {
+        val icon = when (glyph) {
+            Glyph.ChevronLeft -> MizanIcon.Back
+            Glyph.ChevronRight -> MizanIcon.Forward
+            Glyph.ChevronDown -> MizanIcon.Down
+            Glyph.Check -> MizanIcon.Check
+            Glyph.Repeat -> MizanIcon.Replan
+        }
+        RoundButton(icon, label, onClick, modifier, enabled = enabled)
+        return
+    }
     Box(
         modifier
-            .size(if (LocalTouch.current) Dimension.touchRowHeight else Dimension.controlHeight)
+            .size(Dimension.controlHeight)
             .alpha(if (enabled) 1f else DisabledAlpha)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -110,10 +215,15 @@ fun IconButton(glyph: Glyph, label: String, onClick: () -> Unit, modifier: Modif
 }
 
 /**
- * Text input. `bare` fields have no outline and sit inside rows that already
- * provide structure (inline add, inline edit); boxed fields stand alone.
- * Multi-line fields ([singleLine] false) take Enter as a new line, so they have
- * no submit; save them when they lose focus.
+ * Text input. `bare` fields have no outline and sit inside rows that already provide
+ * structure (inline add, inline edit); boxed fields stand alone: a line to write on at the
+ * desktop, a soft rounded well on a phone.
+ *
+ * Keys: Enter submits a single-line field and Esc cancels, from a hardware keyboard. The
+ * software keyboard always offers its action key on a single-line field: it submits, then
+ * puts the keyboard away (unless [keepKeyboard], for fields that take several entries in a
+ * row). Multi-line fields take Return as a new line; they save when they lose focus, and
+ * the keyboard goes with a tap elsewhere or a pull of the page.
  */
 @Composable
 fun TextField(
@@ -129,17 +239,26 @@ fun TextField(
     singleLine: Boolean = true,
     /** E.g. PasswordVisualTransformation() for secrets. */
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
+    imeAction: ImeAction = ImeAction.Done,
+    keepKeyboard: Boolean = false,
 ) {
     val colors = Mizan.colors
+    val touch = LocalTouch.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(Radius.small)
+    val dismiss = rememberDismissKeyboard()
+    val focusManager = LocalFocusManager.current
+    val keyAction = {
+        onSubmit?.invoke()
+        if (touch && !keepKeyboard) dismiss()
+    }
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.onPreviewKeyEvent { event ->
-            // Handled here rather than through IME actions so hardware Enter/Esc behave
-            // the same on every platform and never fire twice.
+            // A hardware keyboard's Enter and Esc, the same on every platform and never twice.
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (event.key) {
                 Key.Enter, Key.NumPadEnter -> if (singleLine) onSubmit?.let { it(); true } ?: false else false
@@ -151,22 +270,42 @@ fun TextField(
         minLines = 1,
         maxLines = if (singleLine) 1 else 12,
         textStyle = style.copy(color = textColor),
-        cursorBrush = SolidColor(colors.textPrimary),
+        cursorBrush = SolidColor(if (touch) colors.accent else colors.textPrimary),
         visualTransformation = visualTransformation,
         interactionSource = interactionSource,
-        keyboardOptions = KeyboardOptions(imeAction = if (onSubmit != null) ImeAction.Done else ImeAction.Default),
-        keyboardActions = KeyboardActions(onDone = { onSubmit?.invoke() }),
+        keyboardOptions = KeyboardOptions(
+            capitalization = if (keyboardType == KeyboardType.Text) capitalization else KeyboardCapitalization.None,
+            keyboardType = keyboardType,
+            imeAction = if (singleLine) imeAction else ImeAction.Default,
+        ),
+        keyboardActions = KeyboardActions(
+            onDone = { keyAction() },
+            onGo = { keyAction() },
+            onSearch = { keyAction() },
+            onSend = { keyAction() },
+            // Next goes on to the following field, unless the field has its own use for it.
+            onNext = { onSubmit?.invoke() ?: focusManager.moveFocus(FocusDirection.Next) },
+        ),
         decorationBox = { inner ->
-            // A field is a line to write on: a hairline underneath, sage while focused.
+            val wellShape = RoundedCornerShape(Radius.large)
             Box(
-                if (bare) Modifier
-                else Modifier
-                    .heightIn(min = Dimension.controlHeight)
-                    .drawBehind {
-                        val w = if (focused) Stroke.mark.toPx() else Stroke.hairline.toPx()
-                        drawRect(if (focused) colors.accent else colors.border, Offset(0f, size.height - w), Size(size.width, w))
-                    }
-                    .padding(horizontal = Spacing.xxs, vertical = if (singleLine) 0.dp else Spacing.xs),
+                when {
+                    bare -> Modifier
+                    touch -> Modifier
+                        .heightIn(min = Dimension.touchControlHeight)
+                        .clip(wellShape)
+                        .background(colors.card)
+                        .border(if (focused) Stroke.mark else Stroke.hairline, if (focused) colors.accent else colors.separator, wellShape)
+                        .padding(horizontal = Spacing.l, vertical = if (singleLine) 0.dp else Spacing.m)
+                    // A field is a line to write on: a hairline underneath, sage while focused.
+                    else -> Modifier
+                        .heightIn(min = Dimension.controlHeight)
+                        .drawBehind {
+                            val w = if (focused) Stroke.mark.toPx() else Stroke.hairline.toPx()
+                            drawRect(if (focused) colors.accent else colors.border, Offset(0f, size.height - w), Size(size.width, w))
+                        }
+                        .padding(horizontal = Spacing.xxs, vertical = if (singleLine) 0.dp else Spacing.xs)
+                },
                 contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
             ) {
                 if (value.text.isEmpty() && placeholder.isNotEmpty()) {
@@ -182,6 +321,8 @@ fun TextField(
 /**
  * The open circle of an entry; ticking fills it with sage and draws the check in ivory.
  * The fill is the only colour a finished entry keeps: the row itself fades to faint ink.
+ * On a phone the circle is larger, its target the whole leading column of the row, and
+ * ticking it taps the hand.
  */
 @Composable
 fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
@@ -189,6 +330,7 @@ fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val shape = CircleShape
+    val haptics = rememberHaptics()
     val fill by animateColorAsState(if (checked) colors.accent else Color.Transparent, tween(Motion.fast))
     // Ticking draws the check left to right and gives the circle a small press-and-release;
     // a box that is already checked when it appears just shows it.
@@ -211,15 +353,16 @@ fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
     }
     Box(
         modifier
-            // On a touch screen the target is the whole checkbox column, a row tall;
-            // the circle inside stays small.
             .then(if (touch) Modifier.size(ListLeadingWidth, Dimension.touchRowHeight) else Modifier.size(boxSize))
             .toggleable(
                 value = checked,
                 interactionSource = source,
                 indication = null,
                 role = Role.Checkbox,
-                onValueChange = onCheckedChange,
+                onValueChange = {
+                    if (touch) haptics.toggle(it)
+                    onCheckedChange(it)
+                },
             ),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -228,12 +371,12 @@ fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
                 .size(boxSize)
                 .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
                 .background(fill, shape)
-                .border(Stroke.hairline, outline, shape),
+                .border(if (touch) 1.5.dp else Stroke.hairline, outline, shape),
             contentAlignment = Alignment.Center,
         ) {
             if (tick > 0f) {
                 Box(Modifier.drawWithContent { clipRect(right = size.width * tick) { this@drawWithContent.drawContent() } }) {
-                    GlyphIcon(Glyph.Check, colors.onAccent, size = boxSize - 2.dp)
+                    GlyphIcon(Glyph.Check, colors.onAccent, size = boxSize - if (touch) 6.dp else 2.dp)
                 }
             }
         }
@@ -241,8 +384,9 @@ fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
 }
 
 /**
- * A small set of mutually exclusive options, set as words side by side; the chosen one
- * is in full ink with a short sage rule beneath it.
+ * A small set of mutually exclusive options. On the desktop, words side by side with a
+ * short sage rule under the chosen one. On a phone, equal segments on a soft track, the
+ * chosen one on a paper thumb that slides to it; [fill] stretches it across its row.
  */
 @Composable
 fun <T> SegmentedControl(
@@ -251,11 +395,16 @@ fun <T> SegmentedControl(
     onSelect: (T) -> Unit,
     label: (T) -> String,
     modifier: Modifier = Modifier,
+    fill: Boolean = false,
 ) {
+    if (LocalTouch.current) {
+        TouchSegmentedControl(options, selected, onSelect, label, modifier, fill)
+        return
+    }
     val colors = Mizan.colors
     Row(
         modifier
-            .height(if (LocalTouch.current) Dimension.touchRowHeight else Dimension.controlHeight)
+            .height(Dimension.controlHeight)
             .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -282,5 +431,104 @@ fun <T> SegmentedControl(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun <T> TouchSegmentedControl(
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    label: (T) -> String,
+    modifier: Modifier,
+    fill: Boolean,
+) {
+    val colors = Mizan.colors
+    val haptics = rememberHaptics()
+    val index = options.indexOf(selected).coerceAtLeast(0)
+    var segment by remember { mutableStateOf(0.dp) }
+    val thumbX by animateDpAsState(segment * index, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val track = RoundedCornerShape(Radius.pill)
+    Box(
+        modifier
+            .height(40.dp)
+            .clip(track)
+            .background(colors.separator.copy(alpha = if (colors.isDark) 0.7f else 0.55f))
+            .padding(3.dp),
+    ) {
+        if (segment > 0.dp) {
+            Box(
+                Modifier
+                    .offset(x = thumbX)
+                    .width(segment)
+                    .fillMaxHeight()
+                    .background(colors.dock, track)
+                    .border(Stroke.hairline, colors.separator, track),
+            )
+        }
+        // Equal segments, as wide as the widest label (or the row, when filling it).
+        Layout(
+            content = {
+                options.forEach { option ->
+                    val isSelected = option == selected
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .selectable(selected = isSelected, role = Role.RadioButton, interactionSource = null, indication = null) {
+                                if (!isSelected) haptics.select()
+                                onSelect(option)
+                            }
+                            .padding(horizontal = Spacing.m),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label(option),
+                            style = if (isSelected) Mizan.type.bodyStrong.copy(fontSize = Mizan.type.caption.fontSize) else Mizan.type.caption,
+                            color = if (isSelected) colors.textPrimary else colors.textSecondary,
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.selectableGroup(),
+        ) { measurables, constraints ->
+            val widest = measurables.maxOf { it.maxIntrinsicWidth(constraints.maxHeight) }
+            val each = if (fill && constraints.hasBoundedWidth) constraints.maxWidth / measurables.size
+            else minOf(widest, if (constraints.hasBoundedWidth) constraints.maxWidth / measurables.size else widest)
+            val placeables = measurables.map { it.measure(Constraints.fixed(each, constraints.maxHeight)) }
+            segment = with(density) { each.toDp() }
+            layout(each * measurables.size, constraints.maxHeight) {
+                placeables.forEachIndexed { i, p -> p.place(i * each, 0) }
+            }
+        }
+    }
+}
+
+/**
+ * A capsule of choice on a phone: a filter, a view, a kind. Selected, it fills with sage;
+ * otherwise it is a soft paper chip.
+ */
+@Composable
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null) {
+    val colors = Mizan.colors
+    val shape = RoundedCornerShape(Radius.pill)
+    val haptics = rememberHaptics()
+    val fill by animateColorAsState(if (selected) colors.accent else colors.card, tween(Motion.standard))
+    val ink by animateColorAsState(if (selected) colors.onAccent else colors.textPrimary, tween(Motion.standard))
+    Row(
+        modifier
+            .height(38.dp)
+            .clip(shape)
+            .background(fill)
+            .border(Stroke.hairline, if (selected) Color.Transparent else colors.separator, shape)
+            .selectable(selected, role = Role.RadioButton) {
+                haptics.select()
+                onClick()
+            }
+            .padding(horizontal = Spacing.m + Spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leading != null) Box(Modifier.padding(end = Spacing.s)) { leading() }
+        Text(text, style = Mizan.type.bodyStrong.copy(fontSize = Mizan.type.caption.fontSize), color = ink)
     }
 }

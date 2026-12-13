@@ -53,6 +53,16 @@ import app.daybook.domain.gradeNeeded
 import app.daybook.domain.parseNumber
 import app.daybook.domain.model.Grade
 import kotlinx.datetime.LocalDate
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import app.daybook.designsystem.Card
+import app.daybook.designsystem.LocalTouch
+import app.daybook.designsystem.MizanIcon
+import app.daybook.designsystem.RoundButton
+import app.daybook.designsystem.Sheet
+import app.daybook.designsystem.SheetEnd
+import app.daybook.designsystem.SheetLabel
 
 /*
  * A course's grades: where you stand against the class, how both have moved, every
@@ -71,6 +81,10 @@ internal fun GradesBlock(detail: CourseDetail, today: LocalDate, compact: Boolea
     val grades = detail.grades
     val summary = detail.gradeSummary
     var editing by remember(detail.course.id) { mutableStateOf<String?>(null) }
+    if (LocalTouch.current) {
+        TouchGrades(detail, today, viewModel)
+        return
+    }
 
     if (grades.isNotEmpty()) {
         Standing(summary)
@@ -339,25 +353,39 @@ private fun FinalGradeCalculator(courseId: String, summary: GradeSummary, viewMo
     val colors = Mizan.colors
     var target by remember(courseId) { mutableStateOf(TextFieldValue(viewModel.gradeTarget(courseId))) }
     val wanted = parseNumber(target.text.removeSuffix("%"))?.takeIf { it in 0.0..100.0 }
-    Column(Modifier.padding(horizontal = Spacing.s).padding(top = Spacing.m)) {
+    Column(Modifier.padding(horizontal = if (LocalTouch.current) Spacing.xs else Spacing.s).padding(top = if (LocalTouch.current) Spacing.xl else Spacing.m)) {
         Text("FINAL GRADE CALCULATOR", style = Mizan.type.label, color = colors.textTertiary)
+        val result = when (val t = wanted?.let { gradeNeeded(summary, it) }) {
+            null -> "%, type a target from 0 to 100." to colors.textTertiary
+            is GradeTarget.Needs -> "%, you need ${formatPercent(t.percent)} on the remaining ${formatPercent(summary.remainingWeight)}." to colors.textPrimary
+            GradeTarget.Secured -> "%, you're already there, whatever happens next." to colors.textPrimary
+            is GradeTarget.OutOfReach -> "%, it's out of reach: the best possible now is ${formatPercent(t.best)}." to colors.danger
+            is GradeTarget.Complete -> "%: everything is graded: the final is ${formatPercent(t.final)}." to colors.textSecondary
+        }
         Row(Modifier.padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
             Text("To finish with", color = colors.textSecondary)
             TextField(
                 target,
                 { target = it; viewModel.setGradeTarget(courseId, it.text) },
-                Modifier.padding(start = Spacing.xs).width(40.dp),
+                Modifier.padding(horizontal = Spacing.xs).width(if (LocalTouch.current) 72.dp else 40.dp),
+                keyboardType = KeyboardType.Decimal,
                 placeholder = "—",
                 style = Mizan.type.body.copy(textAlign = TextAlign.Center),
             )
-            val result = when (val t = wanted?.let { gradeNeeded(summary, it) }) {
-                null -> "%, type a target from 0 to 100." to colors.textTertiary
-                is GradeTarget.Needs -> "%, you need ${formatPercent(t.percent)} on the remaining ${formatPercent(summary.remainingWeight)}." to colors.textPrimary
-                GradeTarget.Secured -> "%, you're already there, whatever happens next." to colors.textPrimary
-                is GradeTarget.OutOfReach -> "%, it's out of reach: the best possible now is ${formatPercent(t.best)}." to colors.danger
-                is GradeTarget.Complete -> "%: everything is graded: the final is ${formatPercent(t.final)}." to colors.textSecondary
+            if (LocalTouch.current) {
+                Text("%", color = colors.textSecondary)
+            } else {
+                Text(result.first, Modifier.weight(1f), color = result.second, maxLines = 2)
             }
-            Text(result.first, Modifier.weight(1f), color = result.second, maxLines = 2)
+        }
+        // A phone has no room beside the field: the answer goes under it, as a sentence.
+        if (LocalTouch.current) {
+            Text(
+                result.first.removePrefix("%, ").removePrefix("%: ").replaceFirstChar { it.uppercase() },
+                Modifier.padding(top = Spacing.s),
+                color = result.second,
+                maxLines = 4,
+            )
         }
         val projected = summary.projectedFinal
         if (summary.remainingWeight > 0 && projected != null) {
@@ -368,5 +396,132 @@ private fun FinalGradeCalculator(courseId: String, summary: GradeSummary, viewMo
                 color = colors.textTertiary,
             )
         }
+    }
+}
+
+/**
+ * Grades on a phone: where you stand, the chart, then the marks as a card of two-line
+ * rows (the name, then score, weight and class average; the percentage at the end). A
+ * mark opens in a sheet to correct it; a new one is written in the same sheet.
+ */
+@Composable
+private fun TouchGrades(detail: CourseDetail, today: LocalDate, viewModel: CoursesViewModel) {
+    val grades = detail.grades
+    val summary = detail.gradeSummary
+    // The grade being edited, or "" for a new one; null while the sheet is closed.
+    var editing by remember(detail.course.id) { mutableStateOf<String?>(null) }
+    if (grades.isNotEmpty()) {
+        Standing(summary)
+        if (detail.gradeHistory.size >= 2) GradeChart(detail.gradeHistory, compact = true)
+        Card(Modifier.padding(top = Spacing.m)) {
+            grades.forEachIndexed { i, grade ->
+                TouchGradeRow(grade, today, ruled = i < grades.lastIndex, onEdit = { editing = grade.id }, onDelete = { viewModel.deleteGrade(grade) })
+            }
+        }
+    } else {
+        Text(
+            "Add each mark as you get it back: the score, what it counts for, and the class average if you know it.",
+            Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
+            style = Mizan.type.caption,
+            color = Mizan.colors.textTertiary,
+            maxLines = 3,
+        )
+    }
+    Button("Add grade", onClick = { editing = "" }, style = ButtonStyle.Secondary, icon = MizanIcon.Add, modifier = Modifier.padding(top = Spacing.m))
+    if (grades.isNotEmpty()) FinalGradeCalculator(detail.course.id, summary, viewModel)
+
+    editing?.let { id ->
+        val grade = grades.firstOrNull { it.id == id }
+        GradeSheet(
+            initial = grade?.toForm() ?: GradeForm(),
+            title = if (grade == null) "New grade" else "Grade",
+            onSubmit = { form ->
+                (if (grade == null) viewModel.addGrade(detail.course.id, form) else viewModel.updateGrade(grade, form)).also { if (it) editing = null }
+            },
+            onDelete = grade?.let { g -> { editing = null; viewModel.deleteGrade(g) } },
+            onDismiss = { editing = null },
+        )
+    }
+}
+
+@Composable
+private fun TouchGradeRow(grade: Grade, today: LocalDate, ruled: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val colors = Mizan.colors
+    var menuAt by remember { mutableStateOf<Offset?>(null) }
+    ListRow(
+        onClick = onEdit,
+        onContextMenu = { menuAt = it },
+        ruled = ruled,
+        trailing = { Text(formatPercent(grade.percent), style = Mizan.type.bodyStrong, color = colors.textPrimary) },
+    ) {
+        Column(Modifier.padding(vertical = Spacing.s)) {
+            Text(grade.title, maxLines = 2)
+            Text(
+                listOfNotNull(
+                    formatScore(grade.score, grade.outOf),
+                    "counts " + formatNumber(grade.weight) + "%",
+                    grade.classPercent?.let { "class " + formatPercent(it) },
+                    formatDate(grade.date, today),
+                ).joinToString(" · "),
+                style = Mizan.type.caption,
+                color = if (grade.classPercent != null && grade.percent < grade.classPercent!!) colors.danger else colors.textSecondary,
+                maxLines = 2,
+            )
+        }
+    }
+    menuAt?.let { at ->
+        ContextMenu(
+            at,
+            listOf(MenuEntry.Item("Edit", onClick = onEdit), MenuEntry.Separator, MenuEntry.Item("Delete", destructive = true, onClick = onDelete)),
+            onDismiss = { menuAt = null },
+            title = grade.title,
+        )
+    }
+}
+
+/** A grade's fields one under the other, each the width of the sheet, with the keyboard it needs. */
+@Composable
+private fun GradeSheet(
+    initial: GradeForm,
+    title: String,
+    onSubmit: (GradeForm) -> Boolean,
+    onDelete: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    var name by remember(initial) { mutableStateOf(TextFieldValue(initial.title)) }
+    var score by remember(initial) { mutableStateOf(TextFieldValue(initial.score)) }
+    var weight by remember(initial) { mutableStateOf(TextFieldValue(initial.weight)) }
+    var classAverage by remember(initial) { mutableStateOf(TextFieldValue(initial.classAverage)) }
+    var date by remember(initial) { mutableStateOf(TextFieldValue(initial.date)) }
+    val submit = { onSubmit(GradeForm(name.text, score.text, weight.text, classAverage.text, date.text)); Unit }
+    Sheet(
+        onDismiss = onDismiss,
+        title = title,
+        actions = { onDelete?.let { RoundButton(MizanIcon.Trash, "Delete grade", it, tint = Mizan.colors.danger) } },
+    ) {
+        SheetLabel("Name")
+        TextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = "e.g. Midterm", imeAction = ImeAction.Next, keepKeyboard = true)
+        SheetLabel("Score")
+        TextField(score, { score = it }, Modifier.fillMaxWidth(), placeholder = "17/20 or 85%", keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next, keepKeyboard = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            Column(Modifier.weight(1f)) {
+                SheetLabel("Counts for")
+                TextField(weight, { weight = it }, Modifier.fillMaxWidth(), placeholder = "Weight %", keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next, keepKeyboard = true)
+            }
+            Column(Modifier.weight(1f)) {
+                SheetLabel("Class average")
+                TextField(classAverage, { classAverage = it }, Modifier.fillMaxWidth(), placeholder = "Optional", keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next, keepKeyboard = true)
+            }
+        }
+        SheetLabel("Date")
+        TextField(date, { date = it }, Modifier.fillMaxWidth(), placeholder = "Today", onSubmit = submit)
+        Button(
+            if (onDelete == null) "Add grade" else "Save",
+            onClick = submit,
+            style = ButtonStyle.Primary,
+            enabled = name.text.isNotBlank() && score.text.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().padding(top = Spacing.xl),
+        )
+        SheetEnd()
     }
 }

@@ -60,6 +60,13 @@ data class MizanColors(
     val scrim: Color,
     /** The mark's ground: the same dark sage in both themes, so the Meem never changes. */
     val brand: Color,
+    /**
+     * On a phone, a soft sheet of paper lifted off the page: grouped rows, the capture
+     * line, a course's entry. Never nested, never shadowed.
+     */
+    val card: Color,
+    /** The floating navigation dock and the sheets that rise from the bottom of a phone. */
+    val dock: Color,
     /** The Meem itself: warm ivory. */
     val onBrand: Color,
     /**
@@ -92,6 +99,8 @@ val DarkColors = MizanColors(
     scrim = Color(0x99000000),
     brand = Color(0xFF53634D),
     onBrand = Color(0xFFF1EFE6),
+    card = Color(0xFF2A2E27),
+    dock = Color(0xFF30352D),
     courses = listOf(
         Color(0xFF8AA8B0), // river
         Color(0xFFC9A46B), // ochre
@@ -127,6 +136,8 @@ val LightColors = MizanColors(
     scrim = Color(0x47292B25),
     brand = Color(0xFF53634D),
     onBrand = Color(0xFFF1EFE6),
+    card = Color(0xFFF8F6F0),
+    dock = Color(0xFFFBFAF6),
     courses = listOf(
         Color(0xFF3E6570), // river
         Color(0xFF946C2F), // ochre
@@ -188,6 +199,30 @@ fun mizanTypography(serif: FontFamily, sans: FontFamily, mono: FontFamily, arabi
     )
 }
 
+/**
+ * The same three voices at a phone's reading distance: body at iOS's 16, headings that
+ * carry a page, figures large enough to read at a glance. Not the desktop scale enlarged
+ * evenly: the serif grows most, so the phone reads as a journal rather than a form.
+ */
+fun mizanTouchTypography(serif: FontFamily, sans: FontFamily, mono: FontFamily, arabic: FontFamily): MizanTypography {
+    val garamond = TextStyle(fontFamily = serif, fontWeight = FontWeight.Medium)
+    val plex = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal)
+    val plexMono = TextStyle(fontFamily = mono, fontWeight = FontWeight.Normal)
+    return MizanTypography(
+        title = garamond.copy(fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
+        heading = garamond.copy(fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
+        body = plex.copy(fontSize = 16.sp, lineHeight = 22.sp),
+        bodyStrong = plex.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+        label = plex.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp),
+        caption = plex.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
+        numeric = plexMono.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
+        display = garamond.copy(fontSize = 50.sp, lineHeight = 52.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.6).sp),
+        index = plexMono.copy(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.2.sp),
+        annotation = TextStyle(fontFamily = serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = 21.sp, lineHeight = 27.sp),
+        arabic = TextStyle(fontFamily = arabic, fontSize = 20.sp, lineHeight = 30.sp),
+    )
+}
+
 /** 4dp grid with a 2dp half-step for optical adjustments only. */
 object Spacing {
     val xxs = 2.dp
@@ -199,10 +234,20 @@ object Spacing {
     val xxl = 32.dp
 }
 
-/** One small radius for everything you touch, a slightly larger one for what floats. Never pills. */
+/**
+ * The desktop keeps one small radius for what you click and a slightly larger one for
+ * what floats. A phone is held, so its shapes soften: cards and fields round at [large],
+ * sheets at [sheet], and the dock and its buttons are whole capsules ([pill]).
+ */
 object Radius {
-    val small = 3.dp // controls, selected rows, marks
-    val medium = 6.dp // floating surfaces
+    val small = 3.dp // controls, selected rows, marks (desktop)
+    val medium = 6.dp // floating surfaces (desktop)
+    /** Cards, fields and buttons on a phone. */
+    val large = 16.dp
+    /** The top corners of a sheet rising from the bottom of a phone. */
+    val sheet = 28.dp
+    /** Capsules: the dock, its selection, chips and round buttons. */
+    val pill = 999.dp
 }
 
 object Stroke {
@@ -219,14 +264,17 @@ object Dimension {
     val touchRowHeight = 44.dp
     val controlHeight = 28.dp
     val checkbox = 14.dp
-    val touchCheckbox = 18.dp
+    val touchCheckbox = 24.dp
     /** The navigation column on the desktop. */
     val sidebarWidth = 220.dp
     val compactSidebarWidth = 168.dp
     /** Below this window width the app takes its phone layout: the journal, one pane at a time, the bar at the bottom. */
     val phoneMaxWidth = 600.dp
-    /** The phone's navigation bar along the bottom. */
-    val tabBarHeight = 56.dp
+    /** The phone's floating dock: its height, and its distance in from the screen's sides. */
+    val dockHeight = 64.dp
+    val dockInset = 16.dp
+    /** A phone's comfortable target for a primary action (a button, a field). */
+    val touchControlHeight = 50.dp
     val contentMaxWidth = 760.dp
     val floatingWidth = 520.dp
     val menuMinWidth = 200.dp
@@ -238,11 +286,15 @@ object Motion {
     const val standard = 160
     /** A completion landing: the tick drawn, the title struck through. */
     const val settle = 260
+    /** A sheet rising, a page sliding in on a phone. */
+    const val sheet = 320
 }
 
 /**
- * True on a touch screen (the phone layout): rows grow to [Dimension.touchRowHeight] and
- * checkboxes to [Dimension.touchCheckbox].
+ * True on a touch screen (the phone layout). Components take their phone form: rows grow
+ * to [Dimension.touchRowHeight], controls round into capsules, menus become sheets, and
+ * keyboard shortcuts are never shown. Set with [ProvideTouch], which also swaps in the
+ * phone's type scale.
  */
 val LocalTouch = staticCompositionLocalOf { false }
 

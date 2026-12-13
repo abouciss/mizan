@@ -14,6 +14,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import app.daybook.designsystem.AppShortcuts
+import app.daybook.designsystem.MizanIcon
 import app.daybook.designsystem.Motion
 import app.daybook.designsystem.Shortcut
 import app.daybook.feature.calendar.CalendarScreen
@@ -23,7 +24,9 @@ import app.daybook.feature.settings.SettingsScreen
 import app.daybook.feature.tasks.TasksScreen
 import app.daybook.feature.today.TodayScreen
 import kotlinx.serialization.Serializable
+import org.koin.compose.koinInject
 import kotlin.reflect.KClass
+import androidx.compose.runtime.key
 
 /*
  * Navigation: type-safe routes with JetBrains navigation-compose.
@@ -49,19 +52,19 @@ import kotlin.reflect.KClass
 @Serializable data object SettingsRoute
 
 /** Sections reachable from the navigation, in its order. */
-enum class TopLevel(val label: String, val route: Any, val shortcut: Shortcut) {
-    Today("Today", TodayRoute, AppShortcuts.GoToToday),
-    Tasks("Tasks", TasksRoute, AppShortcuts.GoToTasks),
-    Calendar("Calendar", CalendarRoute, AppShortcuts.GoToCalendar),
-    Plan("Plan", PlanRoute, AppShortcuts.GoToPlan),
-    Courses("Courses", CoursesRoute, AppShortcuts.GoToCourses),
-    Settings("Settings", SettingsRoute, AppShortcuts.GoToSettings),
+enum class TopLevel(val label: String, val route: Any, val shortcut: Shortcut, val icon: MizanIcon) {
+    Today("Today", TodayRoute, AppShortcuts.GoToToday, MizanIcon.Today),
+    Tasks("Tasks", TasksRoute, AppShortcuts.GoToTasks, MizanIcon.Tasks),
+    Calendar("Calendar", CalendarRoute, AppShortcuts.GoToCalendar, MizanIcon.Calendar),
+    Plan("Plan", PlanRoute, AppShortcuts.GoToPlan, MizanIcon.Plan),
+    Courses("Courses", CoursesRoute, AppShortcuts.GoToCourses, MizanIcon.Courses),
+    Settings("Settings", SettingsRoute, AppShortcuts.GoToSettings, MizanIcon.Settings),
     ;
 
     internal val routeClass: KClass<*> get() = route::class
 
     companion object {
-        /** The phone's bar: five destinations within a thumb's reach. Settings opens from the journal's header. */
+        /** The phone's dock: five destinations within a thumb's reach. Settings opens from the journal's header. */
         val phoneBar = listOf(Today, Tasks, Calendar, Courses, Plan)
     }
 }
@@ -79,16 +82,22 @@ fun DaybookNavHost(navController: NavHostController, modifier: Modifier = Modifi
         popExitTransition = { fadeOut(tween(Motion.fast)) },
     ) {
         composable<TodayRoute> {
+            val calendar = koinInject<CalendarRequests>()
             TodayScreen(
                 onOpenTasks = { navController.navigateTo(TopLevel.Tasks) },
                 onOpenSettings = { navController.navigateTo(TopLevel.Settings) },
+                onOpenDay = { date, key ->
+                    calendar.open(date, key)
+                    navController.navigateTo(TopLevel.Calendar)
+                },
+                onOpenPlan = { navController.navigateTo(TopLevel.Plan) },
             )
         }
         composable<TasksRoute> { TasksScreen() }
         composable<CalendarRoute> { CalendarScreen() }
         composable<PlanRoute> { PlanScreen() }
         composable<CoursesRoute> { CoursesScreen() }
-        composable<SettingsRoute> { SettingsScreen() }
+        composable<SettingsRoute> { SettingsScreen(onBack = { navController.navigateTo(TopLevel.Today) }) }
     }
 }
 

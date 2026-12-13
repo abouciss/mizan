@@ -74,7 +74,14 @@ fun Modifier.floatingSurface(colors: MizanColors): Modifier {
  * Keyboard: Up/Down to move, Enter to choose, Esc to close.
  */
 @Composable
-fun ContextMenu(position: Offset, entries: List<MenuEntry>, onDismiss: () -> Unit) {
+fun ContextMenu(position: Offset, entries: List<MenuEntry>, onDismiss: () -> Unit, title: String? = null) {
+    // A phone has no pointer to open a menu at: the same choices rise as an action sheet.
+    if (LocalTouch.current) {
+        val haptics = rememberHaptics()
+        LaunchedEffect(Unit) { haptics.hold() }
+        ActionSheet(entries, onDismiss, title)
+        return
+    }
     val colors = Mizan.colors
     val items = entries.filterIsInstance<MenuEntry.Item>()
     var highlighted by remember { mutableIntStateOf(-1) }
@@ -167,6 +174,27 @@ fun MenuButton(
     val colors = Mizan.colors
     var open by remember { mutableStateOf(false) }
     var height by remember { mutableIntStateOf(0) }
+    if (LocalTouch.current) {
+        // A chip that names the choice; the choices rise as an action sheet.
+        val shape = RoundedCornerShape(Radius.pill)
+        Row(
+            modifier
+                .height(40.dp)
+                .clip(shape)
+                .background(colors.card)
+                .border(Stroke.hairline, colors.separator, shape)
+                .clickable(role = Role.Button) { open = true }
+                .padding(start = Spacing.m + Spacing.xxs, end = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs + Spacing.xxs),
+        ) {
+            if (label != null) Text(label, style = Mizan.type.caption, color = colors.textSecondary)
+            Text(value, style = Mizan.type.bodyStrong.copy(fontSize = Mizan.type.caption.fontSize), color = if (highlighted) colors.accent else colors.textPrimary)
+            Icon(MizanIcon.Down, colors.textSecondary, size = 16.dp)
+        }
+        if (open) ActionSheet(entries, onDismiss = { open = false }, title = label)
+        return
+    }
     Box(modifier) {
         Row(
             Modifier

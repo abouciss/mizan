@@ -192,5 +192,18 @@ class CalendarTest {
         assertEquals(null, parseTimeRange("11:00-9:00"))
     }
 
+    @Test
+    fun phoneViewsReadAroundTheirAnchor() {
+        val thursday = LocalDate(2026, 12, 17)
+        // Days: the anchor's week (Mon 14 – Sun 20) and one week either side.
+        assertEquals(LocalDate(2026, 12, 7) to LocalDate(2026, 12, 27), visibleRange(CalendarView.Days, thursday))
+        // List: six weeks from the anchor itself.
+        assertEquals(thursday to LocalDate(2027, 1, 27), visibleRange(CalendarView.List, thursday))
+        assertEquals(LocalDate(2026, 12, 20), stepAnchor(CalendarView.Days, thursday, 1))
+        assertEquals(LocalDate(2026, 11, 5), stepAnchor(CalendarView.List, thursday, -1))
+        assertTrue(showsToday(CalendarView.Days, thursday, today = thursday))
+        assertTrue(!showsToday(CalendarView.List, thursday, today = LocalDate(2026, 12, 18)))
+    }
+
     private fun LocalDate.plusDays(days: Int) = stepAnchor(CalendarView.Day, this, days)
 }

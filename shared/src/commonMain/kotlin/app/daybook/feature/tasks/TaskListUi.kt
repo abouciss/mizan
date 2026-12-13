@@ -2,6 +2,7 @@ package app.daybook.feature.tasks
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -52,6 +53,37 @@ import app.daybook.domain.model.Course
 import app.daybook.domain.model.Priority
 import app.daybook.domain.model.Task
 import kotlinx.datetime.LocalDate
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntOffset
+import app.daybook.designsystem.Button
+import app.daybook.designsystem.ButtonStyle
+import app.daybook.designsystem.CourseMark
+import app.daybook.designsystem.Dimension
+import app.daybook.designsystem.Icon
+import app.daybook.designsystem.LocalDockClearance
+import app.daybook.designsystem.LocalTouch
+import app.daybook.designsystem.MizanIcon
+import app.daybook.designsystem.Radius
+import app.daybook.designsystem.rememberHaptics
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /*
  * Task-list building blocks shared by the Tasks and Today screens, so a task looks
@@ -69,6 +101,10 @@ fun AddTaskRow(
 ) {
     var text by remember { mutableStateOf(TextFieldValue("")) }
     val preview = describeDraft(text.text, today, courses)
+    if (LocalTouch.current) {
+        CaptureField(text, { text = it }, placeholder, preview, onSubmit = { if (onAdd(text.text)) text = TextFieldValue("") })
+        return
+    }
     ListRow {
         TextField(
             value = text,
@@ -88,8 +124,55 @@ fun AddTaskRow(
 }
 
 /**
+ * A phone's line to write on: a rounded well with a sage plus, the parsed date, priority
+ * and course previewed under it as you type. The keyboard's Done adds the task.
+ */
+@Composable
+fun CaptureField(
+    text: TextFieldValue,
+    onText: (TextFieldValue) -> Unit,
+    placeholder: String,
+    preview: String?,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Mizan.colors
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = Dimension.touchControlHeight + Spacing.xs)
+                .clip(RoundedCornerShape(Radius.large))
+                .background(colors.card)
+                .padding(start = Spacing.m, end = Spacing.l),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(30.dp).background(colors.accentSubtle, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(MizanIcon.Add, colors.accent, size = 18.dp)
+            }
+            TextField(
+                value = text,
+                onValueChange = onText,
+                placeholder = placeholder,
+                bare = true,
+                onSubmit = onSubmit,
+                onCancel = { onText(TextFieldValue("")) },
+                modifier = Modifier.weight(1f).padding(start = Spacing.m),
+            )
+        }
+        if (preview != null) {
+            Text(preview, Modifier.padding(start = Spacing.l, top = Spacing.xs), style = Mizan.type.caption, color = colors.accent, maxLines = 2)
+        }
+    }
+}
+
+/**
  * A task: checkbox and title, then whatever it has of course, subtask progress,
  * estimate, repetition, priority and deadline, quietest first. Right-click for the menu.
+ *
+ * On a phone the row is two lines, the title and then what it has, and it is handled by
+ * touch: a tap opens its details ([onOpenDetails]), a swipe to the right completes it, a
+ * long press brings up its actions.
  */
 @Composable
 fun TaskRow(
@@ -101,12 +184,23 @@ fun TaskRow(
     onOpenDetails: (() -> Unit)? = null,
     /** Just ticked: shown done while the completion settles (see [ListInteractionState.completing]). */
     completing: Boolean = false,
+    /** On a phone: false for the last row of its card, which the card's edge ends. */
+    ruled: Boolean = true,
 ) {
     val colors = Mizan.colors
     val task = row.task
     val done = task.isCompleted || completing
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     val quiet = colors.textTertiary
+    if (LocalTouch.current) {
+        SwipeToComplete(done, onToggle = { if (!completing) interactions.toggleCompleted(task.id) }) {
+            TouchTaskRow(row, done, completing, ruled, interactions, onOpen = { onOpenDetails?.invoke() ?: interactions.startEdit(task.id) }, onMenu = { menuAt = it })
+        }
+        menuAt?.let { position ->
+            ContextMenu(position, taskMenu(task, interactions, onOpenDetails), onDismiss = { menuAt = null }, title = task.title)
+        }
+        return
+    }
 
     ListRow(
         selected = selected,
@@ -154,6 +248,116 @@ fun TaskRow(
 
     menuAt?.let { position ->
         ContextMenu(position, taskMenu(task, interactions, onOpenDetails), onDismiss = { menuAt = null; onFocusList() })
+    }
+}
+
+@Composable
+private fun TouchTaskRow(
+    row: TaskRowModel,
+    done: Boolean,
+    completing: Boolean,
+    ruled: Boolean,
+    interactions: TaskInteractions,
+    onOpen: () -> Unit,
+    onMenu: (Offset) -> Unit,
+) {
+    val colors = Mizan.colors
+    val task = row.task
+    val strike by animateFloatAsState(if (done) 1f else 0f, if (completing) tween(Motion.settle) else snap())
+    val ink by animateColorAsState(if (done) colors.textTertiary else colors.textPrimary, if (completing) tween(Motion.settle) else snap())
+    ListRow(
+        onClick = onOpen,
+        onContextMenu = onMenu,
+        ruled = ruled,
+        leading = { Checkbox(done, onCheckedChange = { if (!completing) interactions.toggleCompleted(task.id) }) },
+        trailing = { PriorityMark(task.priority, dimmed = done) },
+    ) {
+        Column(Modifier.padding(vertical = Spacing.s)) {
+            Text(
+                task.title,
+                modifier = Modifier.drawWithContent {
+                    drawContent()
+                    if (strike > 0f) {
+                        val y = size.height / 2 + 1.dp.toPx()
+                        drawLine(ink, Offset(0f, y), Offset(size.width * strike, y), strokeWidth = 1.2.dp.toPx())
+                    }
+                },
+                style = Mizan.type.body,
+                color = ink,
+                maxLines = 2,
+            )
+            val meta = listOfNotNull(row.courseName, row.estimate, row.subtasks?.let { "$it subtasks" }, "repeats".takeIf { row.repeats }, row.tags)
+            if (row.dueLabel != null || meta.isNotEmpty()) {
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    row.dueLabel?.let {
+                        Text(
+                            it,
+                            style = Mizan.type.caption,
+                            color = when {
+                                done -> colors.textTertiary
+                                row.overdue -> colors.danger
+                                else -> colors.accent
+                            },
+                        )
+                    }
+                    if (meta.isNotEmpty()) {
+                        if (row.dueLabel != null) Text("  ·  ", style = Mizan.type.caption, color = colors.textTertiary)
+                        CourseMark(task.courseId.takeIf { row.courseName != null }, Modifier.padding(end = Spacing.xs))
+                        Text(meta.joinToString(" · "), Modifier.weight(1f, fill = false), style = Mizan.type.caption, color = colors.textSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * On a phone: drag a row to the right to complete it (or reopen it, if done). Sage rises
+ * behind it with a check; past the threshold the phone ticks, and letting go there does
+ * it. The checkbox stays the visible way to do the same.
+ */
+@Composable
+fun SwipeToComplete(done: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+    val colors = Mizan.colors
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val offset = remember { Animatable(0f) }
+    val density = LocalDensity.current
+    val threshold = with(density) { 88.dp.toPx() }
+    var armed by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        if (offset.value > 0f) {
+            Row(
+                Modifier.matchParentSize().background(if (done) colors.textTertiary else colors.accent).padding(start = Spacing.l),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (done) MizanIcon.Replan else MizanIcon.Check, colors.onAccent, size = 22.dp)
+                Text(if (done) "Reopen" else "Done", Modifier.padding(start = Spacing.s), style = Mizan.type.bodyStrong, color = colors.onAccent)
+            }
+        }
+        Box(
+            Modifier
+                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .background(colors.card)
+                .pointerInput(done) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val go = offset.value > threshold
+                            scope.launch { offset.animateTo(0f, tween(Motion.settle)) }
+                            if (go) { haptics.toggle(!done); onToggle() }
+                            armed = false
+                        },
+                        onDragCancel = { scope.launch { offset.animateTo(0f) }; armed = false },
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            val next = (offset.value + amount).coerceIn(0f, size.width * 0.7f)
+                            scope.launch { offset.snapTo(next) }
+                            val past = next > threshold
+                            if (past != armed) { armed = past; if (past) haptics.select() }
+                        },
+                    )
+                },
+        ) { content() }
     }
 }
 
@@ -219,6 +423,21 @@ fun TaskEditRow(task: Task, today: LocalDate, interactions: TaskInteractions, on
     val preview = describeDueInput(due.text, today)
     val commit = { interactions.commitEdit(task.id, title.text, due.text) }
     val cancel = { interactions.cancelEdit(); onDone() }
+    if (LocalTouch.current) {
+        // Stacked on a phone: the title across the row, the date under it with its reading.
+        Column(Modifier.fillMaxWidth().background(Mizan.colors.accentSubtle).padding(horizontal = Spacing.l, vertical = Spacing.m)) {
+            TextField(value = title, onValueChange = { title = it }, bare = true, onSubmit = commit, onCancel = cancel, imeAction = ImeAction.Next, keepKeyboard = true, modifier = Modifier.fillMaxWidth().focusRequester(titleFocus))
+            Row(Modifier.padding(top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                TextField(value = due, onValueChange = { due = it }, placeholder = "No date, e.g. fri 14:00", bare = true, style = Mizan.type.caption, textColor = Mizan.colors.textSecondary, onSubmit = commit, onCancel = cancel, modifier = Modifier.weight(1f))
+                Text(preview?.label.orEmpty(), Modifier.padding(start = Spacing.s), style = Mizan.type.caption, color = if (preview?.valid == false) Mizan.colors.danger else Mizan.colors.accent)
+            }
+            Row(Modifier.padding(top = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Button("Save", onClick = commit, style = ButtonStyle.Primary)
+                Button("Cancel", onClick = cancel)
+            }
+        }
+        return
+    }
 
     ListRow(selected = true, listFocused = true, leading = { Checkbox(task.isCompleted, onCheckedChange = {}) }) {
         TextField(
@@ -288,6 +507,7 @@ fun handleUndoKey(event: KeyEvent, state: ListInteractionState, interactions: Ta
 @Composable
 fun BoxScope.ActionNoticeHost(notice: ActionNotice?, interactions: TaskInteractions) {
     notice ?: return
+    val touch = LocalTouch.current
     Notice(
         message = notice.message,
         isError = notice.isError,
@@ -295,7 +515,12 @@ fun BoxScope.ActionNoticeHost(notice: ActionNotice?, interactions: TaskInteracti
         actionShortcut = AppShortcuts.Undo,
         onAction = interactions::undo,
         onDismiss = interactions::dismissNotice,
-        modifier = Modifier.align(Alignment.BottomStart).padding(Spacing.l),
+        // On a phone it floats just above the dock, centred.
+        modifier = if (touch) {
+            Modifier.align(Alignment.BottomCenter).padding(horizontal = Spacing.l).padding(bottom = LocalDockClearance.current - Spacing.s)
+        } else {
+            Modifier.align(Alignment.BottomStart).padding(Spacing.l)
+        },
     )
 }
 

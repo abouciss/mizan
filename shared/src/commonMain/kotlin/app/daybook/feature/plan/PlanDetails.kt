@@ -35,6 +35,8 @@ import app.daybook.domain.planning.formatStudyWindows
 import app.daybook.feature.tasks.CommitField
 import app.daybook.feature.tasks.Field
 import kotlinx.datetime.DayOfWeek
+import androidx.compose.foundation.layout.fillMaxWidth
+import app.daybook.designsystem.LocalTouch
 
 /*
  * The plan's side pane: one item's estimate, priority, progress and reasons, or the
@@ -47,7 +49,7 @@ internal fun PlanItemDetails(entry: ItemPlan, state: PlanUiState, viewModel: Pla
     val item = entry.item
     val colors = Mizan.colors
     var logKey by remember { mutableIntStateOf(0) }
-    Column(modifier.padding(Spacing.l).verticalScroll(rememberScrollState())) {
+    Column(modifier.paneScroll()) {
         PaneTitle(item.title, listOfNotNull(item.kind.label, content.courseLabel(entry)).joinToString(" · "))
 
         state.selectedSession?.let { session ->
@@ -122,7 +124,7 @@ internal fun PlanItemDetails(entry: ItemPlan, state: PlanUiState, viewModel: Pla
 @Composable
 internal fun StudyHoursPane(prefs: StudyPreferences, viewModel: PlanViewModel, onDone: () -> Unit, modifier: Modifier) {
     val colors = Mizan.colors
-    Column(modifier.padding(Spacing.l).verticalScroll(rememberScrollState())) {
+    Column(modifier.paneScroll()) {
         PaneTitle("Study hours", "When you can study; empty means not that day.")
         for (day in DayOfWeek.entries) {
             val text = formatStudyWindows(prefs.hours[day].orEmpty())
@@ -170,3 +172,8 @@ private fun DurationField(
 
 private fun dayName(day: DayOfWeek): String =
     listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[day.ordinal]
+
+/** A pane scrolls itself on a desktop; on a phone it is in a sheet, which scrolls it. */
+@Composable
+private fun Modifier.paneScroll(): Modifier =
+    if (LocalTouch.current) fillMaxWidth().padding(horizontal = Spacing.xs) else padding(Spacing.l).verticalScroll(rememberScrollState())

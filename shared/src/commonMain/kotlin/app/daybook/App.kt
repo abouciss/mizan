@@ -3,6 +3,12 @@ package app.daybook
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -16,13 +22,10 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -47,13 +50,25 @@ import app.daybook.designsystem.ButtonStyle
 import app.daybook.designsystem.Dimension
 import app.daybook.designsystem.Hairline
 import app.daybook.designsystem.LocalCourseColors
-import app.daybook.designsystem.LocalTouch
 import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.MizanMark
 import app.daybook.designsystem.MizanTheme
 import app.daybook.designsystem.SidebarItem
 import app.daybook.designsystem.Spacing
-import app.daybook.designsystem.TabBarItem
+import app.daybook.designsystem.Dock
+import app.daybook.designsystem.DockAction
+import app.daybook.designsystem.DockItem
+import app.daybook.designsystem.LocalDockClearance
+import app.daybook.designsystem.LocalOverlayHost
+import app.daybook.designsystem.MizanIcon
+import app.daybook.designsystem.Motion
+import app.daybook.designsystem.OverlayHost
+import app.daybook.designsystem.OverlayLayer
+import app.daybook.designsystem.ProvideTouch
+import app.daybook.designsystem.dismissKeyboardOnPull
+import app.daybook.designsystem.dismissKeyboardOnTap
+import app.daybook.designsystem.keyboardVisible
+import app.daybook.designsystem.rememberDismissKeyboard
 import app.daybook.designsystem.Text
 import app.daybook.designsystem.VerticalHairline
 import app.daybook.designsystem.Wordmark
@@ -81,7 +96,8 @@ import org.koin.compose.viewmodel.koinViewModel
  * Two compositions share one identity. A desktop window is a workspace: the navigation
  * column on the desk at the left, the page in the middle, and whatever supports the page
  * (a timeline, details, a plan) in the margin at its right. A phone is a journal: one
- * page at a time, opening on today, with the destinations in a quiet bar at the bottom.
+ * page at a time, opening on today, with the destinations in a dock floating over the
+ * bottom of the page, and details, menus and editors rising as sheets.
  *
  * @param splash show the mark on sage for a moment at launch (iPhone; a desktop window
  *   opens straight onto the work)
@@ -96,6 +112,9 @@ fun App(splash: Boolean = false) {
         ThemePreference.Light -> false
         ThemePreference.System -> isSystemInDarkTheme()
     }
+
+    // The status bar, and the keyboard's own colours, follow the app's theme.
+    SystemAppearance(dark)
 
     MizanTheme(dark) {
         CompositionLocalProvider(LocalCourseColors provides courseColors) {
@@ -122,13 +141,16 @@ fun App(splash: Boolean = false) {
                     .focusable(),
             ) {
                 val phone = maxWidth < Dimension.phoneMaxWidth
-                CompositionLocalProvider(LocalTouch provides phone) {
+                ProvideTouch(phone) {
+                    val quickAdd = @Composable {
+                        if (quickAddOpen) QuickAdd(onClose = { quickAddOpen = false; rootFocus.requestFocus() })
+                    }
                     if (phone) {
-                        PhoneShell(navController, current)
+                        PhoneShell(navController, current, onNewTask = { quickAddOpen = true }, overlays = quickAdd)
                     } else {
                         DesktopShell(navController, current, compactSidebar = maxWidth < 900.dp, onNewTask = { quickAddOpen = true })
+                        quickAdd()
                     }
-                    if (quickAddOpen) QuickAdd(onClose = { quickAddOpen = false; rootFocus.requestFocus() })
                 }
                 if (splash) Splash()
             }
@@ -187,28 +209,72 @@ private fun Sidebar(current: TopLevel?, onSelect: (TopLevel) -> Unit, onNewTask:
 }
 
 /**
- * The journal: the page fills the screen; the bar at the bottom holds the destinations
- * a thumb reaches for. Settings opens from the journal's own header. While the keyboard
- * is up the bar steps aside, so the page keeps the room.
+ * The journal: the page fills the screen, and the destinations float over its foot in
+ * the dock, beside a round button for a new task from anywhere. Settings opens from the
+ * journal's header.
+ *
+ * The keyboard is handled here once for every screen (see Keyboard.kt in the design
+ * system): the page ends at the keyboard's top, the dock steps down out of its way, a tap
+ * on bare page or a pull of the page puts it away, and moving to another destination
+ * never leaves it behind. Sheets and menus rise on the overlay layer above it all.
  */
 @Composable
-private fun PhoneShell(navController: NavHostController, current: TopLevel?) {
+private fun PhoneShell(navController: NavHostController, current: TopLevel?, onNewTask: () -> Unit, overlays: @Composable () -> Unit) {
     val colors = Mizan.colors
-    val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    Column(Modifier.fillMaxSize().background(colors.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        DaybookNavHost(navController, Modifier.weight(1f).fillMaxWidth())
-        if (keyboardUp) {
-            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
-        } else {
-            Column(Modifier.fillMaxWidth().background(colors.background)) {
-                Hairline(color = colors.rule)
-                Row(Modifier.fillMaxWidth().height(Dimension.tabBarHeight)) {
-                    TopLevel.phoneBar.forEach {
-                        TabBarItem(it.label, selected = it == current, onClick = { navController.navigateTo(it) }, modifier = Modifier.weight(1f))
-                    }
+    val density = LocalDensity.current
+    val overlay = remember { OverlayHost() }
+    val keyboardUp = keyboardVisible()
+    val dismissKeyboard = rememberDismissKeyboard()
+    // The dock rides into the home indicator's band, as far as stays clear of it.
+    val homeIndicator = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val dockGap = (homeIndicator - 14.dp).coerceAtLeast(Spacing.m)
+    val clearance = if (keyboardUp) Spacing.l else Dimension.dockHeight + dockGap + Spacing.xl
+    LaunchedEffect(current) { dismissKeyboard() }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .dismissKeyboardOnTap()
+            .dismissKeyboardOnPull(),
+    ) {
+        CompositionLocalProvider(LocalOverlayHost provides overlay, LocalDockClearance provides clearance) {
+            DaybookNavHost(
+                navController,
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .imePadding(),
+            )
+            AnimatedVisibility(
+                !keyboardUp,
+                Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(tween(Motion.sheet)) { it } + fadeIn(tween(Motion.standard)),
+                exit = slideOutVertically(tween(Motion.standard)) { it } + fadeOut(tween(Motion.fast)),
+            ) {
+                Row(
+                    Modifier
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = Dimension.dockInset)
+                        .padding(bottom = dockGap)
+                        .widthIn(max = 520.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Dock(
+                        TopLevel.phoneBar.map { DockItem(it.label, it.icon) },
+                        selected = TopLevel.phoneBar.indexOf(current),
+                        onSelect = { i ->
+                            dismissKeyboard()
+                            navController.navigateTo(TopLevel.phoneBar[i])
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(Spacing.s + Spacing.xxs))
+                    DockAction(MizanIcon.Add, "New task", onClick = { dismissKeyboard(); onNewTask() })
                 }
-                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing))
             }
+            overlays()
+            OverlayLayer(overlay)
         }
     }
 }

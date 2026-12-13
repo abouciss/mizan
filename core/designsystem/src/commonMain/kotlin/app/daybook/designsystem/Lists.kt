@@ -5,6 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerType
@@ -68,7 +72,8 @@ fun Modifier.onSecondaryClick(onClick: (Offset) -> Unit): Modifier = pointerInpu
 private val DoubleClickWindow = 400.milliseconds
 
 /** Width reserved before a row's main content (checkbox column), so text aligns across rows and headers. */
-val ListLeadingWidth = 28.dp
+val ListLeadingWidth: Dp
+    @Composable @ReadOnlyComposable get() = if (LocalTouch.current) 40.dp else 28.dp
 
 /**
  * The basic unit of every list in Daybook: an entry on a ruled line. Rows are divided
@@ -93,21 +98,28 @@ fun ListRow(
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = Mizan.colors
+    val touch = LocalTouch.current
     var lastClick by remember { mutableStateOf<TimeMark?>(null) }
     val background = when {
-        selected && listFocused -> colors.accentSubtle
+        selected && (listFocused || touch) -> colors.accentSubtle
         selected -> colors.selected
         else -> Color.Transparent
     }
+    // On a phone a row lies inside a card: its rule starts under its text, as iOS insets a
+    // grouped list's separators, and the card's own edges end the group.
+    val ruleStart = if (touch) Spacing.l + (if (leading != null) ListLeadingWidth else 0.dp) else 0.dp
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = if (LocalTouch.current) Dimension.touchRowHeight else Dimension.rowHeight)
+            .heightIn(min = if (touch) Dimension.touchRowHeight + Spacing.s else Dimension.rowHeight)
             .background(background)
             .drawBehind {
-                if (ruled) drawRect(colors.separator, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+                if (ruled) {
+                    val start = ruleStart.toPx()
+                    drawRect(colors.separator, Offset(start, size.height - 1.dp.toPx()), Size(size.width - start, 1.dp.toPx()))
+                }
                 // A short sage mark in the margin, the way a reader marks a line.
-                if (selected && listFocused) drawRect(colors.accent, Offset(0f, size.height * 0.2f), Size(Stroke.mark.toPx(), size.height * 0.6f))
+                if (selected && listFocused && !touch) drawRect(colors.accent, Offset(0f, size.height * 0.2f), Size(Stroke.mark.toPx(), size.height * 0.6f))
             }
             .then(if (onContextMenu != null) Modifier.onSecondaryClick(onContextMenu) else Modifier)
             .then(
@@ -125,7 +137,7 @@ fun ListRow(
                     }
                 } else Modifier,
             )
-            .padding(horizontal = Spacing.s),
+            .padding(horizontal = if (touch) Spacing.l else Spacing.s, vertical = if (touch) Spacing.xxs else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Rows without a leading slot start at the edge; pass an empty one to keep the column.
@@ -161,6 +173,20 @@ fun SectionHeader(
     leading: (@Composable () -> Unit)? = null,
 ) {
     val colors = Mizan.colors
+    if (LocalTouch.current) {
+        // On a phone the heading stands over its group, no rule: the card below divides.
+        Row(
+            modifier.fillMaxWidth().padding(start = Spacing.xs, end = Spacing.xs, top = Spacing.xl, bottom = Spacing.s),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            if (leading != null) Box(Modifier.padding(end = Spacing.s, bottom = 8.dp)) { leading() }
+            Text(title, Modifier.weight(1f, fill = false), style = Mizan.type.heading, color = color)
+            if (detail != null) {
+                Text(detail, Modifier.padding(start = Spacing.s, bottom = 4.dp), style = Mizan.type.numeric, color = colors.textTertiary)
+            }
+        }
+        return
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -182,4 +208,49 @@ fun SectionHeader(
             )
         }
     }
+}
+
+/** Where a row falls in its group: its card rounds the corners at the group's ends. */
+enum class GroupPosition { Only, First, Middle, Last;
+    val isLast: Boolean get() = this == Only || this == Last
+
+    companion object {
+        fun of(index: Int, size: Int): GroupPosition = when {
+            size <= 1 -> Only
+            index == 0 -> First
+            index == size - 1 -> Last
+            else -> Middle
+        }
+    }
+}
+
+/**
+ * One cell of a grouped card on a phone, for lists whose rows are separate lazy items:
+ * the card's paper behind the row, with its corners rounded only where the group starts
+ * and ends, so consecutive cells read as one card.
+ */
+fun Modifier.groupCell(position: GroupPosition, colors: MizanColors): Modifier {
+    val r = Radius.large
+    val shape = when (position) {
+        GroupPosition.Only -> RoundedCornerShape(r)
+        GroupPosition.First -> RoundedCornerShape(topStart = r, topEnd = r)
+        GroupPosition.Middle -> RoundedCornerShape(0.dp)
+        GroupPosition.Last -> RoundedCornerShape(bottomStart = r, bottomEnd = r)
+    }
+    return clip(shape).background(colors.card)
+}
+
+/**
+ * A card of paper on a phone's page, for a group that is laid out at once (a course's
+ * schedule, a sheet's fields). Rows inside keep their own inset rules.
+ */
+@Composable
+fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.large))
+            .background(Mizan.colors.card),
+        content = content,
+    )
 }

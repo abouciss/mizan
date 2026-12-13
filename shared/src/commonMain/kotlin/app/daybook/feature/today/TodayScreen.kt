@@ -63,6 +63,8 @@ import app.daybook.feature.tasks.TaskRow
 import app.daybook.feature.tasks.handleTaskListKey
 import app.daybook.feature.tasks.handleUndoKey
 import org.koin.compose.viewmodel.koinViewModel
+import kotlinx.datetime.LocalDate
+import androidx.compose.runtime.key
 
 /**
  * The day at a glance, in time order: what's late, what's on, what's due, and the
@@ -74,7 +76,14 @@ import org.koin.compose.viewmodel.koinViewModel
  * [Journal]).
  */
 @Composable
-fun TodayScreen(onOpenTasks: () -> Unit, onOpenSettings: () -> Unit = {}, viewModel: TodayViewModel = koinViewModel()) {
+fun TodayScreen(
+    onOpenTasks: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    /** Opens the Calendar on a day, with an item on it selected when the key is given. */
+    onOpenDay: (LocalDate, String?) -> Unit = { _, _ -> },
+    onOpenPlan: () -> Unit = {},
+    viewModel: TodayViewModel = koinViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val courses by viewModel.courses.collectAsStateWithLifecycle()
     val interactions = viewModel.interactions
@@ -82,7 +91,7 @@ fun TodayScreen(onOpenTasks: () -> Unit, onOpenSettings: () -> Unit = {}, viewMo
 
     BoxWithConstraints(Modifier.fillMaxSize().onKeyEvent { handleUndoKey(it, state.interaction, interactions) }) {
         if (maxWidth < Dimension.phoneMaxWidth) {
-            Journal(state, courses, viewModel, listFocus, onOpenTasks, onOpenSettings)
+            Journal(state, courses, viewModel, onOpenTasks, onOpenSettings, onOpenDay, onOpenPlan)
             ActionNoticeHost(state.interaction.notice, interactions)
             return@BoxWithConstraints
         }

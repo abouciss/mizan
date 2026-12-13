@@ -42,5 +42,7 @@ data class Shortcut(val key: Key, val label: String, val primary: Boolean = fals
 /** Shortcut text shown beside an action, e.g. in menus and hints. */
 @Composable
 fun ShortcutHint(shortcut: Shortcut, modifier: Modifier = Modifier, color: Color = Mizan.colors.textTertiary) {
+    // A phone has no keys to press: its shortcuts are never shown.
+    if (LocalTouch.current) return
     Text(shortcut.display, modifier, style = Mizan.type.numeric, color = color)
 }

@@ -1,10 +1,17 @@
 package app.daybook.designsystem
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -100,6 +107,26 @@ fun Notice(
     onDismiss: () -> Unit,
 ) {
     val colors = Mizan.colors
+    if (LocalTouch.current) {
+        // A capsule of paper floating over the page, the action in sage beside the message.
+        val shape = RoundedCornerShape(Radius.pill)
+        Row(
+            modifier
+                .widthIn(max = Dimension.floatingWidth)
+                .fillMaxWidth()
+                .shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.1f), spotColor = Color.Black.copy(alpha = 0.18f))
+                .background(colors.dock, shape)
+                .border(Stroke.hairline, colors.separator, shape)
+                .heightIn(min = 52.dp)
+                .padding(start = Spacing.l + Spacing.xs, end = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(message, Modifier.weight(1f).padding(vertical = Spacing.s), style = Mizan.type.caption, color = if (isError) colors.danger else colors.textPrimary, maxLines = 3)
+            if (actionLabel != null && onAction != null) Button(actionLabel, onAction)
+            RoundButton(MizanIcon.Close, "Dismiss", onDismiss, tonal = false, tint = colors.textSecondary, size = 40.dp)
+        }
+        return
+    }
     Row(
         modifier
             .widthIn(max = Dimension.floatingWidth)
@@ -130,8 +157,26 @@ fun ScreenHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    /** On a phone: a way back, at the head of the page (a round back button). */
+    navigation: (@Composable () -> Unit)? = null,
 ) {
     val colors = Mizan.colors
+    if (LocalTouch.current) {
+        // A phone's page head, as iOS sets one: its actions in a row along the top, then
+        // a large title, here in Garamond, with a line under it in plain text.
+        Column(modifier.fillMaxWidth().padding(top = Spacing.s, bottom = Spacing.m)) {
+            if (navigation != null || trailing != null) {
+                Row(Modifier.fillMaxWidth().heightIn(min = Dimension.touchRowHeight), verticalAlignment = Alignment.CenterVertically) {
+                    navigation?.invoke()
+                    Spacer(Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) { trailing?.invoke() }
+                }
+            }
+            Text(title, Modifier.padding(top = if (navigation != null || trailing != null) Spacing.s else Spacing.l), style = Mizan.type.title, maxLines = 2)
+            if (subtitle != null) Text(subtitle, Modifier.padding(top = Spacing.xs), style = Mizan.type.caption, color = colors.textSecondary, maxLines = 2)
+        }
+        return
+    }
     // The title is measured first, so controls give way to it in a narrow window, not the other way round.
     Row(
         modifier
