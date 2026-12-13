@@ -23,7 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.asFill
 import app.daybook.designsystem.courseColor
 import app.daybook.designsystem.Glyph
@@ -56,7 +56,7 @@ private data class KindLook(val fill: Color, val outline: Color?, val bar: Color
 
 @Composable
 private fun look(occurrence: EventOccurrence): KindLook {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val course = courseColor(occurrence.event.courseId)
     val wash = course?.asFill(colors.isDark) ?: colors.selected
     return when (occurrence.kind) {
@@ -79,11 +79,11 @@ internal fun EventBlock(
     past: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val look = look(occurrence)
     val time = formatOccurrenceTime(occurrence)
     val timeColor = if (conflict) colors.danger else colors.textSecondary
-    val titleStyle = Daybook.type.caption.copy(fontWeight = if (look.strong) FontWeight.SemiBold else FontWeight.Medium)
+    val titleStyle = Mizan.type.caption.copy(fontWeight = if (look.strong) FontWeight.SemiBold else FontWeight.Medium)
     Box(
         modifier
             .clip(Shape)
@@ -102,7 +102,7 @@ internal fun EventBlock(
             Column(Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xxs)) {
                 if (height < 34.dp) {
                     Row {
-                        Text(time.substringBefore('–'), Modifier.padding(end = Spacing.xs), style = Daybook.type.numeric, color = timeColor)
+                        Text(time.substringBefore('–'), Modifier.padding(end = Spacing.xs), style = Mizan.type.numeric, color = timeColor)
                         Text(occurrence.title, style = titleStyle, color = colors.textPrimary)
                     }
                 } else {
@@ -112,8 +112,8 @@ internal fun EventBlock(
                         "Exam".takeIf { occurrence.kind == EventKind.Exam },
                         time,
                     ).joinToString(" · ")
-                    Text(details, style = Daybook.type.numeric, color = timeColor)
-                    if (lines >= 3) occurrence.location?.let { Text(it, style = Daybook.type.caption, color = colors.textSecondary) }
+                    Text(details, style = Mizan.type.numeric, color = timeColor)
+                    if (lines >= 3) occurrence.location?.let { Text(it, style = Mizan.type.caption, color = colors.textSecondary) }
                 }
             }
         }
@@ -123,7 +123,7 @@ internal fun EventBlock(
 /** Kind and course as a small mark for compact lines (month cells, the all-day strip). */
 @Composable
 internal fun KindMark(occurrence: EventOccurrence, modifier: Modifier = Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val tone = courseColor(occurrence.event.courseId) ?: colors.textTertiary
     val shape = RoundedCornerShape(1.dp)
     val base = modifier.width(3.dp).height(12.dp)
@@ -137,7 +137,7 @@ internal fun KindMark(occurrence: EventOccurrence, modifier: Modifier = Modifier
 /** One line for an event in a month cell or the all-day strip: mark, time (if timed), title. */
 @Composable
 internal fun EventLine(occurrence: EventOccurrence, selected: Boolean, conflict: Boolean, past: Boolean, modifier: Modifier = Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val strong = occurrence.kind == EventKind.Exam
     Row(
         modifier
@@ -151,11 +151,11 @@ internal fun EventLine(occurrence: EventOccurrence, selected: Boolean, conflict:
     ) {
         KindMark(occurrence, Modifier.padding(end = Spacing.xs))
         occurrence.start?.let {
-            Text(app.daybook.domain.formatTime(it.time), Modifier.padding(end = Spacing.xs), style = Daybook.type.numeric, color = if (conflict) colors.danger else colors.textSecondary)
+            Text(app.daybook.domain.formatTime(it.time), Modifier.padding(end = Spacing.xs), style = Mizan.type.numeric, color = if (conflict) colors.danger else colors.textSecondary)
         }
         Text(
             occurrence.title,
-            style = Daybook.type.caption.copy(fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal),
+            style = Mizan.type.caption.copy(fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal),
             color = colors.textPrimary,
         )
     }
@@ -164,7 +164,7 @@ internal fun EventLine(occurrence: EventOccurrence, selected: Boolean, conflict:
 /** A task or assignment due on a day: an unticked (or ticked) square, the time if any, the title. */
 @Composable
 internal fun DeadlineLine(item: DeadlineItem, selected: Boolean, modifier: Modifier = Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val done = item.deadline.isDone
     Row(
         modifier
@@ -184,11 +184,11 @@ internal fun DeadlineLine(item: DeadlineItem, selected: Boolean, modifier: Modif
                 .border(Stroke.hairline, if (done) colors.textTertiary else if (item.overdue) colors.danger else colors.textSecondary, CircleShape),
         )
         item.time?.let {
-            Text(it, Modifier.padding(end = Spacing.xs), style = Daybook.type.numeric, color = if (item.overdue) colors.danger else colors.textSecondary)
+            Text(it, Modifier.padding(end = Spacing.xs), style = Mizan.type.numeric, color = if (item.overdue) colors.danger else colors.textSecondary)
         }
         Text(
             item.deadline.title,
-            style = if (done) Daybook.type.caption.copy(textDecoration = TextDecoration.LineThrough) else Daybook.type.caption,
+            style = if (done) Mizan.type.caption.copy(textDecoration = TextDecoration.LineThrough) else Mizan.type.caption,
             color = if (done) colors.textTertiary else colors.textPrimary,
         )
     }

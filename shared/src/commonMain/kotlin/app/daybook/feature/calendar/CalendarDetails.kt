@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import app.daybook.designsystem.Button
 import app.daybook.designsystem.Checkbox
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Hairline
 import app.daybook.designsystem.MenuButton
 import app.daybook.designsystem.MenuEntry
@@ -73,7 +73,7 @@ internal fun CalendarDetails(state: CalendarUiState, viewModel: CalendarViewMode
                 Button(
                     "Delete task",
                     onClick = { viewModel.deleteTask(task.id) },
-                    color = Daybook.colors.danger,
+                    color = Mizan.colors.danger,
                     modifier = Modifier.padding(start = Spacing.s, bottom = Spacing.m),
                 )
             }
@@ -83,7 +83,7 @@ internal fun CalendarDetails(state: CalendarUiState, viewModel: CalendarViewMode
 
 @Composable
 private fun EventDetails(o: EventOccurrence, state: CalendarUiState, viewModel: CalendarViewModel, onDone: () -> Unit) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val today = state.today
     val scope = state.scopeFor(o)
     // Kind, course, zone and repeat belong to the series: not editable for one occurrence.
@@ -103,7 +103,7 @@ private fun EventDetails(o: EventOccurrence, state: CalendarUiState, viewModel: 
             Text(
                 o.event.recurrence!!.describe(o.event.date) + if (o.isModified) " · this one changed" else "",
                 Modifier.padding(top = Spacing.xs, bottom = Spacing.s),
-                style = Daybook.type.caption,
+                style = Mizan.type.caption,
                 color = colors.textTertiary,
             )
         }
@@ -112,7 +112,7 @@ private fun EventDetails(o: EventOccurrence, state: CalendarUiState, viewModel: 
             key = key,
             initial = o.title,
             placeholder = "Title",
-            style = Daybook.type.heading.copy(fontWeight = FontWeight.SemiBold),
+            style = Mizan.type.heading.copy(fontWeight = FontWeight.SemiBold),
             onDone = onDone,
         ) { text ->
             if (text.isBlank()) reject("An event needs a title.") else save { it.copy(title = text) }
@@ -143,7 +143,7 @@ private fun EventDetails(o: EventOccurrence, state: CalendarUiState, viewModel: 
                 onDone = onDone,
             ) { text ->
                 val date = parseDate(text, today)
-                if (date == null) reject("“${text.trim()}” isn't a date Daybook understands.") else save { it.copy(slot = it.slot.copy(date = date)) }
+                if (date == null) reject("“${text.trim()}” isn't a date MIZAN understands.") else save { it.copy(slot = it.slot.copy(date = date)) }
                 date != null
             }
         }
@@ -177,7 +177,7 @@ private fun EventDetails(o: EventOccurrence, state: CalendarUiState, viewModel: 
             Text(
                 "Your time: ${formatOccurrenceTime(o)}",
                 Modifier.padding(start = LabelWidth, bottom = Spacing.xxs),
-                style = Daybook.type.caption,
+                style = Mizan.type.caption,
                 color = colors.textTertiary,
             )
         }
@@ -221,7 +221,7 @@ private fun EventDetails(o: EventOccurrence, state: CalendarUiState, viewModel: 
             Text(
                 "Kind, time zone, repeat and course apply to the whole series: choose Following or All to change them.",
                 Modifier.padding(start = LabelWidth, top = Spacing.xxs),
-                style = Daybook.type.caption,
+                style = Mizan.type.caption,
                 color = colors.textTertiary,
                 maxLines = 3,
             )
@@ -250,7 +250,7 @@ private fun EventDetails(o: EventOccurrence, state: CalendarUiState, viewModel: 
                 others.forEach { other ->
                     Text(
                         "Overlaps ${other.title} · ${formatOccurrenceTime(other)}" + if (other.date != o.date) " " + formatDate(other.date, today) else "",
-                        style = Daybook.type.caption,
+                        style = Mizan.type.caption,
                         color = colors.danger,
                         maxLines = 2,
                     )
@@ -294,7 +294,7 @@ private fun CourseMenu(
             naming = false
             true
         }
-        !enabled -> Text(current ?: "None", color = Daybook.colors.textSecondary)
+        !enabled -> Text(current ?: "None", color = Mizan.colors.textSecondary)
         else -> MenuButton(
             label = null,
             value = current ?: "None",
@@ -315,16 +315,16 @@ private fun CourseMenu(
 
 @Composable
 private fun AssignmentDetails(a: Assignment, state: CalendarUiState, viewModel: CalendarViewModel, onDone: () -> Unit) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val today = state.today
     fun reject(message: String) = viewModel.interactions.showNotice(ActionNotice(message, isError = true))
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.m)) {
-        Text("Assignment", style = Daybook.type.caption, color = colors.textTertiary)
+        Text("Assignment", style = Mizan.type.caption, color = colors.textTertiary)
         CommitField(
             key = a.id to a.title,
             initial = a.title,
             placeholder = "Title",
-            style = Daybook.type.heading.copy(fontWeight = FontWeight.SemiBold),
+            style = Mizan.type.heading.copy(fontWeight = FontWeight.SemiBold),
             onDone = onDone,
         ) { text ->
             if (text.isBlank()) reject("An assignment needs a title.") else viewModel.updateAssignment(a.copy(title = text))
@@ -351,7 +351,7 @@ private fun AssignmentDetails(a: Assignment, state: CalendarUiState, viewModel: 
                 onDone = onDone,
             ) { text ->
                 val due = parseDue(text, today)
-                if (due == null) reject("“${text.trim()}” isn't a date Daybook understands.") else viewModel.updateAssignment(a.copy(dueDate = due.date, dueTime = due.time))
+                if (due == null) reject("“${text.trim()}” isn't a date MIZAN understands.") else viewModel.updateAssignment(a.copy(dueDate = due.date, dueTime = due.time))
                 due != null
             }
         }

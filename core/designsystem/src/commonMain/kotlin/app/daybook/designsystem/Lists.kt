@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -75,7 +76,7 @@ val ListLeadingWidth = 28.dp
  *
  * @param selected the row is the list's current selection: it sits on the deeper sheet
  * @param listFocused the containing list has keyboard focus; only then does the selection
- *   carry its vermilion rule, the way native lists show focus
+ *   carry its sage mark, the way native lists show focus
  * @param ruled draw the hairline under the row; off where rows sit inside another structure
  */
 @Composable
@@ -91,7 +92,7 @@ fun ListRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     var lastClick by remember { mutableStateOf<TimeMark?>(null) }
     val background = when {
         selected && listFocused -> colors.accentSubtle
@@ -101,11 +102,12 @@ fun ListRow(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = Dimension.rowHeight)
+            .heightIn(min = if (LocalTouch.current) Dimension.touchRowHeight else Dimension.rowHeight)
             .background(background)
             .drawBehind {
                 if (ruled) drawRect(colors.separator, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
-                if (selected && listFocused) drawRect(colors.accent, Offset.Zero, Size(Stroke.mark.toPx(), size.height))
+                // A short sage mark in the margin, the way a reader marks a line.
+                if (selected && listFocused) drawRect(colors.accent, Offset(0f, size.height * 0.2f), Size(Stroke.mark.toPx(), size.height * 0.6f))
             }
             .then(if (onContextMenu != null) Modifier.onSecondaryClick(onContextMenu) else Modifier)
             .then(
@@ -141,8 +143,8 @@ fun ListRow(
 }
 
 /**
- * A section of a page: a Mincho heading over a ruled line, with an optional [detail]
- * (a count or a duration) beside it and an optional section [number] before it.
+ * A section of a page: a Garamond heading over a fine rule, with an optional [detail]
+ * (a count or a duration) beside it in mono.
  *
  * @param color the heading's ink; pass `danger` for a section that needs attention (Overdue)
  * @param inset line the heading up with the text of rows that have a checkbox column;
@@ -153,34 +155,29 @@ fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     detail: String? = null,
-    color: Color = Daybook.colors.textPrimary,
+    color: Color = Mizan.colors.textPrimary,
     inset: Boolean = true,
     /** A small mark before the heading, such as a course's colour. */
     leading: (@Composable () -> Unit)? = null,
-    /** Section number, e.g. "03.2", set in the margin before the heading. */
-    number: String? = null,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     Row(
         modifier
             .fillMaxWidth()
-            .padding(top = Spacing.l)
+            .padding(top = Spacing.xl)
             .heightIn(min = Dimension.rowHeight)
-            .drawBehind { drawRect(colors.textTertiary.copy(alpha = 0.55f), Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
-            .padding(end = Spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
+            .drawBehind { drawRect(colors.rule, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
+            .padding(end = Spacing.s, bottom = Spacing.xxs),
+        verticalAlignment = Alignment.Bottom,
     ) {
-        Box(Modifier.width(Spacing.s + if (inset) ListLeadingWidth else 0.dp), contentAlignment = Alignment.CenterStart) {
-            if (number != null && inset) Text(number, style = Daybook.type.index, color = if (color == colors.textPrimary) colors.textTertiary else color)
-        }
-        if (number != null && !inset) Text(number, Modifier.padding(end = Spacing.s), style = Daybook.type.index, color = colors.textTertiary)
-        if (leading != null) Box(Modifier.padding(end = 6.dp)) { leading() }
-        Text(title, style = Daybook.type.heading, color = color)
+        Spacer(Modifier.width(Spacing.s + if (inset) ListLeadingWidth else 0.dp))
+        if (leading != null) Box(Modifier.padding(end = 6.dp, bottom = 7.dp)) { leading() }
+        Text(title, style = Mizan.type.heading, color = color)
         if (detail != null) {
             Text(
                 detail,
-                Modifier.padding(start = Spacing.s),
-                style = Daybook.type.numeric,
+                Modifier.padding(start = Spacing.s, bottom = 4.dp),
+                style = Mizan.type.numeric,
                 color = colors.textTertiary,
             )
         }

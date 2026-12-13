@@ -4,9 +4,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import app.daybook.designsystem.LocalFolio
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -34,7 +32,7 @@ import kotlin.reflect.KClass
  * page, say) are ordinary data classes checked by the compiler. Top-level sections
  * keep their own back stack and state when you switch between them.
  *
- * A destination is added here only together with its screen, so the masthead never
+ * A destination is added here only together with its screen, so the navigation never
  * offers a section that does nothing.
  */
 
@@ -50,7 +48,7 @@ import kotlin.reflect.KClass
 
 @Serializable data object SettingsRoute
 
-/** Sections reachable from the masthead, in the order of its index. */
+/** Sections reachable from the navigation, in its order. */
 enum class TopLevel(val label: String, val route: Any, val shortcut: Shortcut) {
     Today("Today", TodayRoute, AppShortcuts.GoToToday),
     Tasks("Tasks", TasksRoute, AppShortcuts.GoToTasks),
@@ -60,10 +58,12 @@ enum class TopLevel(val label: String, val route: Any, val shortcut: Shortcut) {
     Settings("Settings", SettingsRoute, AppShortcuts.GoToSettings),
     ;
 
-    /** The section's number in the index: "01" for Today. */
-    val number: String get() = (ordinal + 1).toString().padStart(2, '0')
-
     internal val routeClass: KClass<*> get() = route::class
+
+    companion object {
+        /** The phone's bar: five destinations within a thumb's reach. Settings opens from the journal's header. */
+        val phoneBar = listOf(Today, Tasks, Calendar, Courses, Plan)
+    }
 }
 
 @Composable
@@ -78,19 +78,19 @@ fun DaybookNavHost(navController: NavHostController, modifier: Modifier = Modifi
         popEnterTransition = { fadeIn(tween(Motion.standard)) },
         popExitTransition = { fadeOut(tween(Motion.fast)) },
     ) {
-        composable<TodayRoute> { Folio(TopLevel.Today) { TodayScreen(onOpenTasks = { navController.navigateTo(TopLevel.Tasks) }) } }
-        composable<TasksRoute> { Folio(TopLevel.Tasks) { TasksScreen() } }
-        composable<CalendarRoute> { Folio(TopLevel.Calendar) { CalendarScreen() } }
-        composable<PlanRoute> { Folio(TopLevel.Plan) { PlanScreen() } }
-        composable<CoursesRoute> { Folio(TopLevel.Courses) { CoursesScreen() } }
-        composable<SettingsRoute> { Folio(TopLevel.Settings) { SettingsScreen() } }
+        composable<TodayRoute> {
+            TodayScreen(
+                onOpenTasks = { navController.navigateTo(TopLevel.Tasks) },
+                onOpenSettings = { navController.navigateTo(TopLevel.Settings) },
+            )
+        }
+        composable<TasksRoute> { TasksScreen() }
+        composable<CalendarRoute> { CalendarScreen() }
+        composable<PlanRoute> { PlanScreen() }
+        composable<CoursesRoute> { CoursesScreen() }
+        composable<SettingsRoute> { SettingsScreen() }
     }
 }
-
-/** Gives a section's screen its number, which its header shows. */
-@Composable
-private fun Folio(section: TopLevel, content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalFolio provides section.number, content = content)
 
 /** Switches section, restoring where the user left it. */
 fun NavHostController.navigateTo(section: TopLevel) {

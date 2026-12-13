@@ -32,7 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Hairline
 import app.daybook.designsystem.Spacing
 import app.daybook.designsystem.Stroke
@@ -84,7 +84,7 @@ internal fun TimeGrid(content: CalendarContent, state: CalendarUiState, actions:
 
 @Composable
 private fun DayHeader(day: CalendarDay, focused: Boolean, actions: CalendarActions, modifier: Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     Row(
         modifier
             .height(28.dp)
@@ -93,10 +93,10 @@ private fun DayHeader(day: CalendarDay, focused: Boolean, actions: CalendarActio
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        Text(formatWeekdayShort(day.date), style = Daybook.type.caption, color = if (day.isToday) colors.accent else colors.textSecondary)
+        Text(formatWeekdayShort(day.date), style = Mizan.type.caption, color = if (day.isToday) colors.accent else colors.textSecondary)
         Text(
             day.date.day.toString(),
-            style = Daybook.type.numeric.copy(fontWeight = if (day.isToday || focused) FontWeight.SemiBold else FontWeight.Normal),
+            style = Mizan.type.numeric.copy(fontWeight = if (day.isToday || focused) FontWeight.SemiBold else FontWeight.Normal),
             color = if (day.isToday) colors.accent else colors.textPrimary,
         )
     }
@@ -109,7 +109,7 @@ private fun AllDayStrip(content: CalendarContent, state: CalendarUiState, action
     val anyItems = content.days.any { it.allDay.isNotEmpty() || it.deadlines.isNotEmpty() }
     Row(Modifier.fillMaxWidth().heightIn(min = if (anyItems) 0.dp else Spacing.s).padding(vertical = if (anyItems) Spacing.xs else 0.dp)) {
         Box(Modifier.width(GutterWidth)) {
-            if (anyItems) Text("All day", Modifier.padding(top = 2.dp), style = Daybook.type.caption, color = Daybook.colors.textTertiary)
+            if (anyItems) Text("All day", Modifier.padding(top = 2.dp), style = Mizan.type.caption, color = Mizan.colors.textTertiary)
         }
         content.days.forEach { day ->
             Column(Modifier.weight(1f).padding(horizontal = Spacing.xxs)) {
@@ -134,8 +134,8 @@ private fun AllDayStrip(content: CalendarContent, state: CalendarUiState, action
                     Text(
                         "+${total - room} more",
                         Modifier.height(LineHeight).clickable { actions.openDay(day.date) }.padding(horizontal = Spacing.xs),
-                        style = Daybook.type.caption,
-                        color = Daybook.colors.textSecondary,
+                        style = Mizan.type.caption,
+                        color = Mizan.colors.textSecondary,
                     )
                 }
             }
@@ -149,7 +149,7 @@ private fun AllDayStrip(content: CalendarContent, state: CalendarUiState, action
  */
 @Composable
 private fun Hours(content: CalendarContent, state: CalendarUiState, actions: CalendarActions, modifier: Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val pxPerMinute = with(density) { HourHeight.toPx() } / 60f
@@ -174,7 +174,7 @@ private fun Hours(content: CalendarContent, state: CalendarUiState, actions: Cal
                     Text(
                         formatTime(LocalTime(hour, 0)),
                         Modifier.offset(y = HourHeight * hour - 8.dp).padding(end = Spacing.s),
-                        style = Daybook.type.numeric,
+                        style = Mizan.type.numeric,
                         color = colors.textTertiary,
                     )
                 }
@@ -193,12 +193,12 @@ private fun Hours(content: CalendarContent, state: CalendarUiState, actions: Cal
  */
 @Composable
 private fun NowMarker(minute: Int, pxPerMinute: Float) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val y = (minute * pxPerMinute).toDp()
     Text(
         formatTime(LocalTime(minute / 60, minute % 60)),
         Modifier.offset(y = y - 8.dp).width(GutterWidth).padding(end = Spacing.s),
-        style = Daybook.type.numeric,
+        style = Mizan.type.numeric,
         color = colors.accent,
     )
     Box(Modifier.padding(start = GutterWidth).offset(y = y).fillMaxWidth().height(Stroke.hairline).background(colors.accent.copy(alpha = 0.35f)))
@@ -213,7 +213,7 @@ private fun DayColumn(
     pxPerMinute: Float,
     modifier: Modifier,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val selected = state.position.selectedKey
     BoxWithConstraints(
         modifier

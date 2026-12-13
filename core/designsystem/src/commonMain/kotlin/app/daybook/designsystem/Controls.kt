@@ -62,8 +62,8 @@ import androidx.compose.ui.unit.dp
 enum class ButtonStyle { Primary, Secondary, Plain }
 
 /**
- * Compact, square-cornered button. Primary (ink on paper, inverted) is reserved for the
- * one main action of a surface; Secondary is ruled; most buttons are Plain text.
+ * Compact button with the small radius. Primary (ivory on sage) is reserved for the one
+ * main action of a surface; Secondary is outlined; most buttons are Plain text.
  */
 @Composable
 fun Button(
@@ -74,15 +74,15 @@ fun Button(
     enabled: Boolean = true,
     color: Color = Color.Unspecified,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val shape = RoundedCornerShape(Radius.small)
     val (background, content) = when (style) {
-        ButtonStyle.Primary -> colors.textPrimary to colors.background
+        ButtonStyle.Primary -> colors.accent to colors.onAccent
         ButtonStyle.Secondary, ButtonStyle.Plain -> Color.Transparent to colors.textPrimary
     }
     Box(
         modifier
-            .height(Dimension.controlHeight)
+            .height(if (LocalTouch.current) Dimension.touchRowHeight - Spacing.s else Dimension.controlHeight)
             .defaultMinSize(minWidth = Dimension.controlHeight)
             .alpha(if (enabled) 1f else DisabledAlpha)
             .background(background, shape)
@@ -91,7 +91,7 @@ fun Button(
             .padding(horizontal = Spacing.m),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Daybook.type.bodyStrong, color = if (color != Color.Unspecified) color else content)
+        Text(text, style = Mizan.type.bodyStrong.copy(fontSize = Mizan.type.caption.fontSize * 1.08f), color = if (color != Color.Unspecified) color else content)
     }
 }
 
@@ -100,12 +100,12 @@ fun Button(
 fun IconButton(glyph: Glyph, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
         modifier
-            .size(Dimension.controlHeight)
+            .size(if (LocalTouch.current) Dimension.touchRowHeight else Dimension.controlHeight)
             .alpha(if (enabled) 1f else DisabledAlpha)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        GlyphIcon(glyph, Daybook.colors.textSecondary, size = 12.dp)
+        GlyphIcon(glyph, Mizan.colors.textSecondary, size = 12.dp)
     }
 }
 
@@ -122,15 +122,15 @@ fun TextField(
     modifier: Modifier = Modifier,
     placeholder: String = "",
     bare: Boolean = false,
-    style: TextStyle = Daybook.type.body,
-    textColor: Color = Daybook.colors.textPrimary,
+    style: TextStyle = Mizan.type.body,
+    textColor: Color = Mizan.colors.textPrimary,
     onSubmit: (() -> Unit)? = null,
     onCancel: (() -> Unit)? = null,
     singleLine: Boolean = true,
     /** E.g. PasswordVisualTransformation() for secrets. */
     visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val shape = RoundedCornerShape(Radius.small)
@@ -157,7 +157,7 @@ fun TextField(
         keyboardOptions = KeyboardOptions(imeAction = if (onSubmit != null) ImeAction.Done else ImeAction.Default),
         keyboardActions = KeyboardActions(onDone = { onSubmit?.invoke() }),
         decorationBox = { inner ->
-            // A field is a line to write on: a hairline underneath, vermilion while focused.
+            // A field is a line to write on: a hairline underneath, sage while focused.
             Box(
                 if (bare) Modifier
                 else Modifier
@@ -180,16 +180,16 @@ fun TextField(
 }
 
 /**
- * The open-circle mark of an entry; ticking fills it with faint ink. Done is quiet,
- * never coloured: colour is kept for what still needs attention.
+ * The open circle of an entry; ticking fills it with sage and draws the check in ivory.
+ * The fill is the only colour a finished entry keeps: the row itself fades to faint ink.
  */
 @Composable
 fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val shape = CircleShape
-    val fill by animateColorAsState(if (checked) colors.textTertiary else Color.Transparent, tween(Motion.fast))
+    val fill by animateColorAsState(if (checked) colors.accent else Color.Transparent, tween(Motion.fast))
     // Ticking draws the check left to right and gives the circle a small press-and-release;
     // a box that is already checked when it appears just shows it.
     val tick by animateFloatAsState(if (checked) 1f else 0f, tween(Motion.settle))
@@ -202,17 +202,18 @@ fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
         }
         previous = checked
     }
+    val touch = LocalTouch.current
+    val boxSize = if (touch) Dimension.touchCheckbox else Dimension.checkbox
     val outline = when {
-        checked -> colors.textTertiary
+        checked -> colors.accent
         hovered -> colors.textPrimary
         else -> colors.textSecondary
     }
     Box(
         modifier
-            .size(Dimension.checkbox)
-            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-            .background(fill, shape)
-            .border(Stroke.hairline, outline, shape)
+            // On a touch screen the target is the whole checkbox column, a row tall;
+            // the circle inside stays small.
+            .then(if (touch) Modifier.size(ListLeadingWidth, Dimension.touchRowHeight) else Modifier.size(boxSize))
             .toggleable(
                 value = checked,
                 interactionSource = source,
@@ -220,11 +221,20 @@ fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
                 role = Role.Checkbox,
                 onValueChange = onCheckedChange,
             ),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.CenterStart,
     ) {
-        if (tick > 0f) {
-            Box(Modifier.drawWithContent { clipRect(right = size.width * tick) { this@drawWithContent.drawContent() } }) {
-                GlyphIcon(Glyph.Check, colors.background, size = Dimension.checkbox - 2.dp)
+        Box(
+            Modifier
+                .size(boxSize)
+                .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+                .background(fill, shape)
+                .border(Stroke.hairline, outline, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (tick > 0f) {
+                Box(Modifier.drawWithContent { clipRect(right = size.width * tick) { this@drawWithContent.drawContent() } }) {
+                    GlyphIcon(Glyph.Check, colors.onAccent, size = boxSize - 2.dp)
+                }
             }
         }
     }
@@ -232,7 +242,7 @@ fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
 
 /**
  * A small set of mutually exclusive options, set as words side by side; the chosen one
- * is in full ink with a rule beneath, like the active entry of an index.
+ * is in full ink with a short sage rule beneath it.
  */
 @Composable
 fun <T> SegmentedControl(
@@ -242,10 +252,10 @@ fun <T> SegmentedControl(
     label: (T) -> String,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     Row(
         modifier
-            .height(Dimension.controlHeight)
+            .height(if (LocalTouch.current) Dimension.touchRowHeight else Dimension.controlHeight)
             .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -259,7 +269,7 @@ fun <T> SegmentedControl(
                         if (isSelected) {
                             val w = Stroke.mark.toPx()
                             val inset = Spacing.s.toPx()
-                            drawRect(colors.textPrimary, Offset(inset, size.height - w), Size(size.width - inset * 2, w))
+                            drawRect(colors.accent, Offset(inset, size.height - w), Size(size.width - inset * 2, w))
                         }
                     }
                     .padding(horizontal = Spacing.s),
@@ -267,8 +277,8 @@ fun <T> SegmentedControl(
             ) {
                 Text(
                     label(option),
-                    style = Daybook.type.body,
-                    color = if (isSelected) colors.textPrimary else colors.textTertiary,
+                    style = if (isSelected) Mizan.type.bodyStrong else Mizan.type.body,
+                    color = if (isSelected) colors.textPrimary else colors.textSecondary,
                 )
             }
         }

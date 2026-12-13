@@ -207,7 +207,7 @@ class CalendarViewModel(
     /** Shows [date] on its own. */
     fun openDay(date: LocalDate) = position.update { it.copy(view = CalendarView.Day, anchor = date) }
 
-    /** "Go to" text: any date Daybook reads ("fri", "18 jan", "2027-03-01"). False if it isn't one. */
+    /** "Go to" text: any date MIZAN reads ("fri", "18 jan", "2027-03-01"). False if it isn't one. */
     fun goTo(text: String): Boolean {
         val date = parseDate(text, today()) ?: return false
         focusDay(date)

@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import app.daybook.designsystem.Button
 import app.daybook.designsystem.ButtonStyle
 import app.daybook.designsystem.ContextMenu
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.ListRow
 import app.daybook.designsystem.MenuEntry
 import app.daybook.designsystem.Spacing
@@ -94,8 +94,8 @@ internal fun GradesBlock(detail: CourseDetail, today: LocalDate, compact: Boolea
         Text(
             "Add each mark as you get it back: the score, what it counts for, and the class average if you know it.",
             Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs),
-            style = Daybook.type.caption,
-            color = Daybook.colors.textTertiary,
+            style = Mizan.type.caption,
+            color = Mizan.colors.textTertiary,
             maxLines = 2,
         )
     }
@@ -115,7 +115,7 @@ internal fun GradesBlock(detail: CourseDetail, today: LocalDate, compact: Boolea
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Standing(summary: GradeSummary) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = Spacing.s, vertical = Spacing.s),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xl),
@@ -138,8 +138,8 @@ private fun Standing(summary: GradeSummary) {
 @Composable
 private fun BigFigure(label: String, value: String, color: Color) {
     Column {
-        Text(label.uppercase(), style = Daybook.type.label, color = Daybook.colors.textTertiary)
-        Text(value, Modifier.padding(top = Spacing.xxs), style = Daybook.type.heading, color = color)
+        Text(label.uppercase(), style = Mizan.type.label, color = Mizan.colors.textTertiary)
+        Text(value, Modifier.padding(top = Spacing.xxs), style = Mizan.type.heading, color = color)
     }
 }
 
@@ -149,7 +149,7 @@ private fun BigFigure(label: String, value: String, color: Color) {
  */
 @Composable
 private fun GradeChart(points: List<GradePoint>, compact: Boolean) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val values = points.flatMap { listOfNotNull(it.average, it.classAverage) }
     // A scale in tens that holds every value, at least 30 points tall so small moves don't look dramatic.
     var low = (kotlin.math.floor((values.min() - 5) / 10) * 10).coerceAtLeast(0.0)
@@ -169,7 +169,7 @@ private fun GradeChart(points: List<GradePoint>, compact: Boolean) {
                     Text(
                         "${value.toInt()}%",
                         Modifier.offset(y = chartHeight * (i.toFloat() / gridSteps) - 7.dp).width(labelWidth - Spacing.xs),
-                        style = Daybook.type.numeric.copy(textAlign = TextAlign.End),
+                        style = Mizan.type.numeric.copy(textAlign = TextAlign.End),
                         color = colors.textTertiary,
                     )
                 }
@@ -185,21 +185,21 @@ private fun GradeChart(points: List<GradePoint>, compact: Boolean) {
                 line(classPoints, colors.textTertiary, dashed = true)
                 classPoints.forEach { drawCircle(colors.background, 3.dp.toPx(), it); drawCircle(colors.textTertiary, 3.dp.toPx(), it, style = DrawStroke(1.dp.toPx())) }
                 val yours = points.mapIndexed { i, p -> Offset(x(i), y(p.average)) }
-                line(yours, colors.textPrimary, dashed = false)
-                yours.forEachIndexed { i, o -> drawCircle(if (i == yours.lastIndex) colors.accent else colors.textPrimary, 3.dp.toPx(), o) }
+                line(yours, colors.accent, dashed = false)
+                yours.forEachIndexed { i, o -> drawCircle(colors.accent, if (i == yours.lastIndex) 4.dp.toPx() else 3.dp.toPx(), o) }
             }
         }
         // First and last dates, and the key.
         Row(Modifier.padding(start = labelWidth + Spacing.xs, top = Spacing.xxs), verticalAlignment = Alignment.CenterVertically) {
-            Text(points.first().title, style = Daybook.type.caption, color = colors.textTertiary)
+            Text(points.first().title, style = Mizan.type.caption, color = colors.textTertiary)
             Spacer(Modifier.weight(1f))
-            Text(points.last().title, style = Daybook.type.caption, color = colors.textTertiary)
+            Text(points.last().title, style = Mizan.type.caption, color = colors.textTertiary)
         }
         Row(Modifier.padding(start = labelWidth + Spacing.xs, top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-            LegendMark(colors.textPrimary, dashed = false)
-            Text("You", Modifier.padding(start = Spacing.xs, end = Spacing.l), style = Daybook.type.caption, color = colors.textSecondary)
+            LegendMark(colors.accent, dashed = false)
+            Text("You", Modifier.padding(start = Spacing.xs, end = Spacing.l), style = Mizan.type.caption, color = colors.textSecondary)
             LegendMark(colors.textTertiary, dashed = true)
-            Text("Class average", Modifier.padding(start = Spacing.xs), style = Daybook.type.caption, color = colors.textSecondary)
+            Text("Class average", Modifier.padding(start = Spacing.xs), style = Mizan.type.caption, color = colors.textSecondary)
         }
     }
 }
@@ -230,8 +230,8 @@ private fun LegendMark(color: Color, dashed: Boolean) {
 
 @Composable
 private fun GradeColumnsHeader(compact: Boolean) {
-    val style = Daybook.type.label
-    val color = Daybook.colors.textTertiary
+    val style = Mizan.type.label
+    val color = Mizan.colors.textTertiary
     Row(Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.s, top = Spacing.m, bottom = Spacing.xxs)) {
         Text("GRADE", Modifier.weight(1f), style = style, color = color)
         if (!compact) Text("DATE", Modifier.width(DateColumn), style = style, color = color)
@@ -250,9 +250,9 @@ private fun Cell(width: Dp, text: String, style: androidx.compose.ui.text.TextSt
 /** One mark. Click to correct it; right-click to delete. */
 @Composable
 private fun GradeRow(grade: Grade, today: LocalDate, compact: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     var menuAt by remember { mutableStateOf<Offset?>(null) }
-    val numeric = Daybook.type.numeric
+    val numeric = Mizan.type.numeric
     ListRow(onClick = onEdit, onContextMenu = { menuAt = it }) {
         Text(grade.title, Modifier.weight(1f))
         if (!compact) Text(formatDate(grade.date, today).substringAfter(' '), Modifier.width(DateColumn), style = numeric, color = colors.textTertiary)
@@ -312,10 +312,10 @@ private fun GradeFormRow(
             title = TextFieldValue(""); score = TextFieldValue(""); weight = TextFieldValue(""); classAverage = TextFieldValue(""); date = TextFieldValue("")
         }
     }
-    val numeric = Daybook.type.numeric.copy(textAlign = TextAlign.End)
+    val numeric = Mizan.type.numeric.copy(textAlign = TextAlign.End)
     ListRow(selected = onCancel != null) {
         TextField(title, { title = it }, Modifier.weight(1f), placeholder = if (clearOnSubmit) "New grade, e.g. Midterm" else "Name", bare = true, onSubmit = submit, onCancel = onCancel)
-        if (!compact) TextField(date, { date = it }, Modifier.width(DateColumn), placeholder = "Today", bare = true, style = Daybook.type.numeric, onSubmit = submit, onCancel = onCancel)
+        if (!compact) TextField(date, { date = it }, Modifier.width(DateColumn), placeholder = "Today", bare = true, style = Mizan.type.numeric, onSubmit = submit, onCancel = onCancel)
         TextField(score, { score = it }, Modifier.width(ScoreColumn), placeholder = "17/20", bare = true, style = numeric, onSubmit = submit, onCancel = onCancel)
         Spacer(Modifier.width(PercentColumn))
         TextField(weight, { weight = it }, Modifier.width(WeightColumn), placeholder = "Wt %", bare = true, style = numeric, onSubmit = submit, onCancel = onCancel)
@@ -325,7 +325,7 @@ private fun GradeFormRow(
         Row(Modifier.padding(start = Spacing.s, top = Spacing.xxs, bottom = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Button(submitLabel, onClick = submit, style = ButtonStyle.Primary)
             onCancel?.let { Button("Cancel", onClick = it) }
-            onDelete?.let { Button("Delete", onClick = it, color = Daybook.colors.danger) }
+            onDelete?.let { Button("Delete", onClick = it, color = Mizan.colors.danger) }
         }
     }
 }
@@ -336,11 +336,11 @@ private fun GradeFormRow(
  */
 @Composable
 private fun FinalGradeCalculator(courseId: String, summary: GradeSummary, viewModel: CoursesViewModel) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     var target by remember(courseId) { mutableStateOf(TextFieldValue(viewModel.gradeTarget(courseId))) }
     val wanted = parseNumber(target.text.removeSuffix("%"))?.takeIf { it in 0.0..100.0 }
     Column(Modifier.padding(horizontal = Spacing.s).padding(top = Spacing.m)) {
-        Text("FINAL GRADE CALCULATOR", style = Daybook.type.label, color = colors.textTertiary)
+        Text("FINAL GRADE CALCULATOR", style = Mizan.type.label, color = colors.textTertiary)
         Row(Modifier.padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
             Text("To finish with", color = colors.textSecondary)
             TextField(
@@ -348,7 +348,7 @@ private fun FinalGradeCalculator(courseId: String, summary: GradeSummary, viewMo
                 { target = it; viewModel.setGradeTarget(courseId, it.text) },
                 Modifier.padding(start = Spacing.xs).width(40.dp),
                 placeholder = "—",
-                style = Daybook.type.body.copy(textAlign = TextAlign.Center),
+                style = Mizan.type.body.copy(textAlign = TextAlign.Center),
             )
             val result = when (val t = wanted?.let { gradeNeeded(summary, it) }) {
                 null -> "%, type a target from 0 to 100." to colors.textTertiary
@@ -364,7 +364,7 @@ private fun FinalGradeCalculator(courseId: String, summary: GradeSummary, viewMo
             Text(
                 "Keeping your current average, you'd finish with ${formatPercent(projected)}.",
                 Modifier.padding(top = Spacing.xxs),
-                style = Daybook.type.caption,
+                style = Mizan.type.caption,
                 color = colors.textTertiary,
             )
         }

@@ -1,6 +1,6 @@
 # Cloud sync
 
-Daybook is local-first. Every change is written to the device's SQLite database and the
+MIZAN is local-first. Every change is written to the device's SQLite database and the
 app never waits for the network. Sync is an optional layer that carries changes between
 an account's devices whenever a connection allows. With no account, or offline for
 months, the app behaves the same.

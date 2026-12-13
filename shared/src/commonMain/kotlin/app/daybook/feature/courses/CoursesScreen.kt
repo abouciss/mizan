@@ -37,13 +37,12 @@ import app.daybook.designsystem.AsyncContent
 import app.daybook.designsystem.Button
 import app.daybook.designsystem.Checkbox
 import app.daybook.designsystem.CourseMark
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Dimension
 import app.daybook.designsystem.EmptyState
 import app.daybook.designsystem.Hairline
 import app.daybook.designsystem.ListRow
 import app.daybook.designsystem.ScreenHeader
-import app.daybook.designsystem.LocalFolio
 import androidx.compose.runtime.CompositionLocalProvider
 import app.daybook.designsystem.SectionHeader
 import app.daybook.designsystem.Spacing
@@ -101,7 +100,8 @@ fun CoursesScreen(viewModel: CoursesViewModel = koinViewModel()) {
         Row(Modifier.fillMaxSize()) {
             CourseList(state, viewModel, Modifier.width(if (compact) CompactListWidth else ListWidth).fillMaxHeight(), onOpen = viewModel::select)
             VerticalHairline()
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            // The course page stands on the central axis of what is left of the window.
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                 when (val detail = state.detail) {
                     null -> if (state.courses.valueOrNull?.isEmpty() == true) FirstCourseCard(viewModel)
                     else -> AsyncContent(detail, onRetry = viewModel::retry, modifier = Modifier.fillMaxSize()) { CoursePage(it, state.now, compact, viewModel) }
@@ -154,18 +154,18 @@ private fun countLabel(state: CoursesUiState): String? {
 
 @Composable
 private fun CourseItem(course: Course, selected: Boolean, nextDue: String?, onClick: () -> Unit) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     ListRow(
         selected = selected,
         onClick = onClick,
         leading = { CourseMark(course.id) },
-        trailing = { course.code?.let { Text(it, style = Daybook.type.caption, color = colors.textTertiary) } },
+        trailing = { course.code?.let { Text(it, style = Mizan.type.caption, color = colors.textTertiary) } },
     ) {
         Column(Modifier.padding(vertical = Spacing.xxs)) {
             Text(course.name, color = if (course.archived) colors.textSecondary else colors.textPrimary)
             // The next thing due, so the list doubles as a look at what's coming.
             nextDue?.let {
-                Text(it, style = Daybook.type.caption, color = if ("overdue" in it) colors.danger else colors.textTertiary)
+                Text(it, style = Mizan.type.caption, color = if ("overdue" in it) colors.danger else colors.textTertiary)
             }
         }
     }
@@ -175,7 +175,7 @@ private fun CourseItem(course: Course, selected: Boolean, nextDue: String?, onCl
 private fun CoursePage(detail: CourseDetail, now: LocalDateTime, compact: Boolean, viewModel: CoursesViewModel) {
     val today = now.date
     val course = detail.course
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     Column(
         Modifier
             .widthIn(max = Dimension.contentMaxWidth)
@@ -183,15 +183,13 @@ private fun CoursePage(detail: CourseDetail, now: LocalDateTime, compact: Boolea
             .verticalScroll(rememberScrollState())
             .padding(start = if (compact) Spacing.l else Spacing.xl, end = if (compact) Spacing.l else Spacing.xl, bottom = Spacing.xxl),
     ) {
-        // The page belongs to the Courses folio, whose number the list's header already shows.
-        CompositionLocalProvider(LocalFolio provides null) { ScreenHeader(
+            ScreenHeader(
             course.name,
             subtitle = listOfNotNull(course.code, course.instructor, "Archived".takeIf { course.archived }).joinToString(" · ").ifEmpty { null },
             trailing = {
                 Button(if (course.archived) "Restore" else "Archive", onClick = { viewModel.setArchived(course, !course.archived) }, color = colors.textSecondary)
             },
-        ) }
-        Hairline()
+        )
 
         SectionHeader("Schedule", inset = false, modifier = Modifier.padding(top = Spacing.s))
         if (detail.meetings.isEmpty()) {
@@ -199,7 +197,7 @@ private fun CoursePage(detail: CourseDetail, now: LocalDateTime, compact: Boolea
         } else {
             detail.meetings.forEach { m ->
                 InfoRow(m.days) {
-                    Text(m.time, Modifier.width(96.dp), style = Daybook.type.numeric, color = colors.textPrimary)
+                    Text(m.time, Modifier.width(96.dp), style = Mizan.type.numeric, color = colors.textPrimary)
                     Text(listOfNotNull(m.kind.label.takeIf { m.kind != EventKind.Class }, m.location).joinToString(" · "), color = colors.textSecondary)
                 }
             }
@@ -228,8 +226,8 @@ private fun CoursePage(detail: CourseDetail, now: LocalDateTime, compact: Boolea
             detail.tasks.forEach { task ->
                 ListRow(
                     trailing = {
-                        task.estimateMinutes?.let { Text(formatDuration(it), style = Daybook.type.numeric, color = colors.textTertiary) }
-                        task.dueDate?.let { Text(formatDueRelative(it, task.dueTime, now).orEmpty(), style = Daybook.type.numeric, color = if (task.isOverdueAt(now)) colors.danger else colors.textSecondary) }
+                        task.estimateMinutes?.let { Text(formatDuration(it), style = Mizan.type.numeric, color = colors.textTertiary) }
+                        task.dueDate?.let { Text(formatDueRelative(it, task.dueTime, now).orEmpty(), style = Mizan.type.numeric, color = if (task.isOverdueAt(now)) colors.danger else colors.textSecondary) }
                     },
                 ) { Text(task.title) }
             }
@@ -247,13 +245,13 @@ private fun CoursePage(detail: CourseDetail, now: LocalDateTime, compact: Boolea
 
 @Composable
 private fun Quiet(text: String) {
-    Text(text, Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs), style = Daybook.type.caption, color = Daybook.colors.textTertiary, maxLines = 2)
+    Text(text, Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs), style = Mizan.type.caption, color = Mizan.colors.textTertiary, maxLines = 2)
 }
 
 @Composable
 private fun InfoRow(label: String, content: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = Dimension.rowHeight).padding(horizontal = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(LabelColumn), color = Daybook.colors.textSecondary)
+        Text(label, Modifier.width(LabelColumn), color = Mizan.colors.textSecondary)
         content()
     }
 }
@@ -264,7 +262,7 @@ private fun InfoRow(label: String, content: @Composable () -> Unit) {
  */
 @Composable
 private fun StudyChart(study: StudyWeeks, courseId: String, compact: Boolean) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val tone = courseColor(courseId) ?: colors.textSecondary
     val max = study.weeks.maxOf { it.second }.coerceAtLeast(1)
     val chartHeight = 56.dp
@@ -288,7 +286,7 @@ private fun StudyChart(study: StudyWeeks, courseId: String, compact: Boolean) {
                     Text(
                         "W${isoWeekNumber(weekStart)}",
                         Modifier.padding(top = Spacing.xxs),
-                        style = Daybook.type.numeric,
+                        style = Mizan.type.numeric,
                         color = if (current) colors.textSecondary else colors.textTertiary,
                     )
                 }
@@ -317,8 +315,8 @@ private fun StudyChart(study: StudyWeeks, courseId: String, compact: Boolean) {
 @Composable
 private fun Figure(label: String, value: String) {
     Row {
-        Text(label, Modifier.width(112.dp), style = Daybook.type.caption, color = Daybook.colors.textTertiary)
-        Text(value, style = Daybook.type.numeric, color = Daybook.colors.textPrimary)
+        Text(label, Modifier.width(112.dp), style = Mizan.type.caption, color = Mizan.colors.textTertiary)
+        Text(value, style = Mizan.type.numeric, color = Mizan.colors.textPrimary)
     }
 }
 
@@ -328,15 +326,15 @@ private fun Figure(label: String, value: String) {
  */
 @Composable
 private fun CourseworkRow(work: Coursework, compact: Boolean, viewModel: CoursesViewModel) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     ListRow(
         leading = { work.assignment?.let { a -> Checkbox(a.isSubmitted, onCheckedChange = { viewModel.toggleSubmitted(a) }) } },
         trailing = {
-            if (work.isExam) Text("Exam", style = Daybook.type.label, color = colors.textSecondary)
+            if (work.isExam) Text("Exam", style = Mizan.type.label, color = colors.textSecondary)
             if (!compact) Effort(work)
             Text(
                 work.due,
-                style = Daybook.type.numeric,
+                style = Mizan.type.numeric,
                 color = when {
                     work.done -> colors.textTertiary
                     work.overdue -> colors.danger
@@ -347,7 +345,7 @@ private fun CourseworkRow(work: Coursework, compact: Boolean, viewModel: Courses
     ) {
         Text(
             work.title,
-            style = if (work.done) Daybook.type.body.copy(textDecoration = TextDecoration.LineThrough) else Daybook.type.body,
+            style = if (work.done) Mizan.type.body.copy(textDecoration = TextDecoration.LineThrough) else Mizan.type.body,
             color = if (work.done) colors.textTertiary else colors.textPrimary,
         )
     }
@@ -356,16 +354,16 @@ private fun CourseworkRow(work: Coursework, compact: Boolean, viewModel: Courses
 /** "1h 50m of 3h" over a short bar, when there's an estimate; just the logged time otherwise. */
 @Composable
 private fun Effort(work: Coursework) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val estimate = work.estimateMinutes
     if (estimate == null) {
-        if (work.loggedMinutes > 0) Text("${formatDuration(work.loggedMinutes)} logged", style = Daybook.type.numeric, color = colors.textTertiary)
+        if (work.loggedMinutes > 0) Text("${formatDuration(work.loggedMinutes)} logged", style = Mizan.type.numeric, color = colors.textTertiary)
         return
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(
             if (work.loggedMinutes == 0) "${formatDuration(estimate)} estimated" else "${formatDuration(work.loggedMinutes)} of ${formatDuration(estimate)}",
-            style = Daybook.type.numeric,
+            style = Mizan.type.numeric,
             color = colors.textTertiary,
         )
         if (!work.done) {
@@ -387,15 +385,13 @@ private fun Effort(work: Coursework) {
  */
 @Composable
 private fun FirstCourseCard(viewModel: CoursesViewModel) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     var name by remember { mutableStateOf(TextFieldValue("")) }
     var code by remember { mutableStateOf(TextFieldValue("")) }
     var instructor by remember { mutableStateOf(TextFieldValue("")) }
     val submit = { viewModel.add(name.text, code.text, instructor.text); Unit }
     Column(Modifier.padding(Spacing.xl).widthIn(max = 520.dp)) {
-        CompositionLocalProvider(LocalFolio provides null) {
-            ScreenHeader("First course", subtitle = "Tasks, assignments and classes can be filed under a course once it exists.")
-        }
+        ScreenHeader("First course", subtitle = "Tasks, assignments and classes can be filed under a course once it exists.")
         Column(Modifier.background(colors.panel).padding(Spacing.l).fillMaxWidth()) {
             for ((label, value, set) in listOf(
                 Triple("Name", name) { v: TextFieldValue -> name = v },

@@ -198,7 +198,7 @@ class TaskInteractions(
         val task = findTask(id) ?: return cancelEdit()
         if (normalizeTitle(title) == null) return showNotice(ActionNotice("A task needs a title.", isError = true))
         val due = if (dueText.isBlank()) null else parseDue(dueText, today())
-            ?: return showNotice(ActionNotice("“${dueText.trim()}” isn't a date Daybook understands.", isError = true))
+            ?: return showNotice(ActionNotice("“${dueText.trim()}” isn't a date MIZAN understands.", isError = true))
         _state.update { it.copy(editingId = null) }
         update(task.copy(title = title, dueDate = due?.date, dueTime = due?.time))
     }

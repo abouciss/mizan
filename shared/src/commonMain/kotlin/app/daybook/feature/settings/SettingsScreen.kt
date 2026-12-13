@@ -37,7 +37,7 @@ import app.daybook.data.StorageInfo
 import app.daybook.domain.repository.SettingsRepository
 import app.daybook.domain.repository.ThemePreference
 import app.daybook.designsystem.AppShortcuts
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Dimension
 import app.daybook.designsystem.Hairline
 import app.daybook.designsystem.ScreenHeader
@@ -80,7 +80,7 @@ class SettingsViewModel(private val repository: SettingsRepository, courses: Cou
     }
 }
 
-enum class SettingsPage(val label: String) { General("General"), Sync("Sync"), Keyboard("Keyboard"), Insights("Insights") }
+enum class SettingsPage(val label: String) { General("General"), Sync("Sync"), Keyboard("Keyboard"), Insights("Insights"), About("About") }
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = koinViewModel(), syncViewModel: SyncSettingsViewModel = koinViewModel()) {
@@ -95,13 +95,14 @@ fun SettingsScreen(viewModel: SettingsViewModel = koinViewModel(), syncViewModel
             Column(Modifier.width(184.dp).fillMaxHeight().padding(start = Spacing.m, end = Spacing.s, top = Spacing.xl)) {
                 SettingsPage.entries.forEach { p ->
                     if (p == SettingsPage.Insights) VerticalTabHeading("Your work")
+                    if (p == SettingsPage.About) VerticalTabHeading("MIZAN")
                     VerticalTab(p.label, selected = page == p, onClick = { viewModel.page.value = p })
                 }
             }
             VerticalHairline()
         }
-        // The Box lets the column stop at the reading width; a screen's root is given the whole window.
-        Box(Modifier.weight(1f).fillMaxHeight()) {
+        // The page stops at the reading width and stands on the window's central axis.
+        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier
                     .widthIn(max = Dimension.contentMaxWidth)
@@ -112,19 +113,20 @@ fun SettingsScreen(viewModel: SettingsViewModel = koinViewModel(), syncViewModel
             ) {
                 ScreenHeader(if (page == SettingsPage.General || phone) "Settings" else "Settings · ${page.label}")
                 if (phone) {
-                    SegmentedControl(SettingsPage.entries, page, { viewModel.page.value = it }, label = { it.label })
+                    // No keyboard on a phone, so no shortcuts page.
+                    SegmentedControl(SettingsPage.entries - SettingsPage.Keyboard, page, { viewModel.page.value = it }, label = { it.label })
                 }
-                Hairline()
                 when (page) {
                     SettingsPage.General -> GeneralPage(viewModel, theme)
                     SettingsPage.Sync -> SyncSection(syncViewModel, LabelColumn)
                     SettingsPage.Keyboard -> {
                         SectionHeader("Keyboard", inset = false)
                         AppShortcuts.reference.forEach { (action, keys) ->
-                            SettingRow(action) { Text(keys, style = Daybook.type.numeric, color = Daybook.colors.textSecondary) }
+                            SettingRow(action) { Text(keys, style = Mizan.type.numeric, color = Mizan.colors.textSecondary) }
                         }
                     }
                     SettingsPage.Insights -> InsightsPage()
+                    SettingsPage.About -> AboutPage()
                 }
             }
         }
@@ -162,14 +164,14 @@ private fun GeneralPage(viewModel: SettingsViewModel, theme: ThemePreference) {
     SectionHeader("Data", Modifier.padding(top = Spacing.l), inset = false)
     SettingRow("Database") {
         SelectionContainer {
-            Text(viewModel.databaseLocation, style = Daybook.type.numeric, color = Daybook.colors.textSecondary, maxLines = 2)
+            Text(viewModel.databaseLocation, style = Mizan.type.numeric, color = Mizan.colors.textSecondary, maxLines = 2)
         }
     }
     Text(
         "Copy this file to back up everything.",
         Modifier.padding(start = LabelColumn + Spacing.s, bottom = Spacing.s),
-        style = Daybook.type.caption,
-        color = Daybook.colors.textTertiary,
+        style = Mizan.type.caption,
+        color = Mizan.colors.textTertiary,
         maxLines = 2,
     )
 }
@@ -182,7 +184,7 @@ private fun SettingRow(label: String, control: @Composable () -> Unit) {
         Modifier.fillMaxWidth().heightIn(min = Dimension.rowHeight).padding(horizontal = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.width(LabelColumn), color = Daybook.colors.textSecondary)
+        Text(label, Modifier.width(LabelColumn), color = Mizan.colors.textSecondary)
         control()
     }
 }

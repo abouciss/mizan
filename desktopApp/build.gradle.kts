@@ -18,6 +18,8 @@ java {
 
 dependencies {
     implementation(project(":shared"))
+    // The window icon is the mark from the design system.
+    implementation(project(":core:designsystem"))
     implementation(compose.desktop.currentOs)
     implementation(libs.coroutines.swing)
 }
@@ -29,8 +31,12 @@ compose.desktop {
         jvmArgs += "--enable-native-access=ALL-UNNAMED"
         nativeDistributions {
             targetFormats(TargetFormat.Rpm, TargetFormat.Deb, TargetFormat.Dmg)
-            packageName = "Daybook"
-            packageVersion = "0.1.0"
+            packageName = "MIZAN"
+            packageVersion = "0.2.0"
+            description = "A personal planner for courses, tasks and study time"
+            linux { iconFile.set(project.file("icons/mizan.png")) }
+            macOS { iconFile.set(project.file("icons/mizan.icns")); bundleID = "io.github.abouciss.mizan" }
+            windows { iconFile.set(project.file("icons/mizan.ico")) }
         }
     }
 }

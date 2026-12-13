@@ -5,7 +5,7 @@ import UIKit
 /// The whole app is the shared Compose UI; this only starts it. Dependency injection is set
 /// up once, before the first screen, the way the desktop app does in its main().
 @main
-struct DaybookApp: App {
+struct MizanApp: App {
     init() {
         MainViewControllerKt.doInitKoin()
     }

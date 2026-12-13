@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
 import app.daybook.designsystem.AppShortcuts
 import app.daybook.designsystem.Button
 import app.daybook.designsystem.ButtonStyle
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Hairline
 import app.daybook.designsystem.MenuButton
 import app.daybook.designsystem.MenuEntry
@@ -45,14 +45,14 @@ import kotlinx.datetime.DayOfWeek
 internal fun PlanItemDetails(entry: ItemPlan, state: PlanUiState, viewModel: PlanViewModel, onDone: () -> Unit, modifier: Modifier) {
     val content = (state.content as? app.daybook.designsystem.Async.Ready)?.value ?: return
     val item = entry.item
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     var logKey by remember { mutableIntStateOf(0) }
     Column(modifier.padding(Spacing.l).verticalScroll(rememberScrollState())) {
         PaneTitle(item.title, listOfNotNull(item.kind.label, content.courseLabel(entry)).joinToString(" · "))
 
         state.selectedSession?.let { session ->
             Field("Session") {
-                Text("${formatWeekdayAndDay(session.start.date)} ${formatTimeRange(session.start.time, session.end.time)}", style = Daybook.type.numeric)
+                Text("${formatWeekdayAndDay(session.start.date)} ${formatTimeRange(session.start.time, session.end.time)}", style = Mizan.type.numeric)
                 if (session.parts > 1) Text("  ${session.part} of ${session.parts}", color = colors.textTertiary)
             }
             Button(
@@ -101,17 +101,17 @@ internal fun PlanItemDetails(entry: ItemPlan, state: PlanUiState, viewModel: Pla
 
         Spacer(Modifier.height(Spacing.m))
         Hairline()
-        Text("Why", Modifier.padding(top = Spacing.m, bottom = Spacing.xs), style = Daybook.type.label, color = colors.textTertiary)
+        Text("Why", Modifier.padding(top = Spacing.m, bottom = Spacing.xs), style = Mizan.type.label, color = colors.textTertiary)
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            explainItem(content.plan, entry, state.today).forEach { Text(it, style = Daybook.type.caption, color = colors.textSecondary, maxLines = 6) }
+            explainItem(content.plan, entry, state.today).forEach { Text(it, style = Mizan.type.caption, color = colors.textSecondary, maxLines = 6) }
         }
 
         if (entry.sessions.isNotEmpty()) {
-            Text("Sessions", Modifier.padding(top = Spacing.m, bottom = Spacing.xs), style = Daybook.type.label, color = colors.textTertiary)
+            Text("Sessions", Modifier.padding(top = Spacing.m, bottom = Spacing.xs), style = Mizan.type.label, color = colors.textTertiary)
             entry.sessions.forEach { s ->
                 Text(
                     "${formatWeekdayAndDay(s.start.date)}  ${formatTimeRange(s.start.time, s.end.time)}",
-                    style = Daybook.type.numeric,
+                    style = Mizan.type.numeric,
                     color = if (s.key == state.selectedSessionKey) colors.accent else colors.textSecondary,
                 )
             }
@@ -121,7 +121,7 @@ internal fun PlanItemDetails(entry: ItemPlan, state: PlanUiState, viewModel: Pla
 
 @Composable
 internal fun StudyHoursPane(prefs: StudyPreferences, viewModel: PlanViewModel, onDone: () -> Unit, modifier: Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     Column(modifier.padding(Spacing.l).verticalScroll(rememberScrollState())) {
         PaneTitle("Study hours", "When you can study; empty means not that day.")
         for (day in DayOfWeek.entries) {
@@ -143,7 +143,7 @@ internal fun StudyHoursPane(prefs: StudyPreferences, viewModel: PlanViewModel, o
             "Sessions run up to the session length and never shorter than the shortest, with a break between them and a gap " +
                 "before and after events. One item gets at most its per-item time a day, unless it needs more to finish in time.",
             Modifier.padding(top = Spacing.m),
-            style = Daybook.type.caption,
+            style = Mizan.type.caption,
             color = colors.textTertiary,
             maxLines = 6,
         )

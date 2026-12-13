@@ -46,6 +46,7 @@ private fun databaseFile(): File {
     val home = System.getProperty("user.home")
     val os = System.getProperty("os.name").orEmpty().lowercase()
     val dir = when {
+        // The folders keep the app's former name, Daybook, so data from before the rename is found.
         os.startsWith("mac") -> File(home, "Library/Application Support/Daybook")
         os.startsWith("windows") -> File(System.getenv("APPDATA") ?: home, "Daybook")
         else -> File(System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() } ?: "$home/.local/share", "daybook")

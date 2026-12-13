@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -25,46 +26,46 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
 
 /**
- * An entry of the masthead's index: its number in mono, its name in Mincho. The current
- * section is in full ink with a vermilion rule beneath; the keyboard shortcut appears
- * on hover so it is discoverable without adding noise.
+ * A destination in the desktop's navigation column. The open one sits on a faint sage
+ * sheet with a short sage mark in the margin; the keyboard shortcut appears on hover, so
+ * it can be found without adding noise.
  */
 @Composable
-fun NavItem(
-    number: String,
+fun SidebarItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shortcut: Shortcut? = null,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     Row(
         modifier
-            .fillMaxHeight()
-            .clickable(interactionSource = source, indication = null, role = Role.Tab, onClick = onClick)
+            .fillMaxWidth()
+            .heightIn(min = Dimension.rowHeight + Spacing.xs)
+            .background(if (selected) colors.accentSubtle else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(Radius.small))
             .drawBehind {
-                if (selected) drawRect(colors.accent, Offset(0f, size.height - Stroke.mark.toPx()), Size(size.width, Stroke.mark.toPx()))
+                if (selected) drawRect(colors.accent, Offset(0f, size.height * 0.25f), Size(Stroke.mark.toPx(), size.height * 0.5f))
             }
-            .padding(horizontal = Spacing.s),
+            .selectable(selected, interactionSource = source, indication = LocalIndication.current, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(number, Modifier.padding(end = Spacing.xs + Spacing.xxs), style = Daybook.type.index, color = if (selected) colors.accent else colors.textTertiary)
         Text(
             label,
-            style = Daybook.type.body.copy(fontSize = Daybook.type.heading.fontSize),
+            Modifier.weight(1f),
+            style = if (selected) Mizan.type.bodyStrong else Mizan.type.body,
             color = if (selected || hovered) colors.textPrimary else colors.textSecondary,
         )
-        if (shortcut != null && hovered) ShortcutHint(shortcut, Modifier.padding(start = Spacing.xs))
+        if (shortcut != null && hovered) ShortcutHint(shortcut)
     }
 }
 
 /**
- * One tab of a vertical tab list, like an entry in a ledger's index: the name, and on
- * the right a count or other figure. The open tab is in full ink on the deeper sheet,
- * marked by a vermilion rule at its left edge.
+ * One tab of a vertical tab list, like an entry in a book's index: the name, and on the
+ * right a count in mono. The open tab sits on a faint sage sheet with a sage mark.
  */
 @Composable
 fun VerticalTab(
@@ -75,16 +76,16 @@ fun VerticalTab(
     detail: String? = null,
     leading: (@Composable () -> Unit)? = null,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = Dimension.rowHeight)
-            .background(if (selected) colors.accentSubtle else androidx.compose.ui.graphics.Color.Transparent)
+            .heightIn(min = if (LocalTouch.current) Dimension.touchRowHeight else Dimension.rowHeight)
+            .background(if (selected) colors.accentSubtle else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(Radius.small))
             .drawBehind {
-                if (selected) drawRect(colors.accent, Offset.Zero, Size(Stroke.mark.toPx(), size.height))
+                if (selected) drawRect(colors.accent, Offset(0f, size.height * 0.25f), Size(Stroke.mark.toPx(), size.height * 0.5f))
             }
             .selectable(selected, interactionSource = source, indication = LocalIndication.current, role = Role.Tab, onClick = onClick)
             .padding(start = Spacing.s + Spacing.xxs, end = Spacing.s),
@@ -96,11 +97,11 @@ fun VerticalTab(
         Text(
             label,
             Modifier.weight(1f),
-            style = Daybook.type.body,
+            style = if (selected) Mizan.type.bodyStrong else Mizan.type.body,
             color = if (selected || hovered) colors.textPrimary else colors.textSecondary,
         )
         if (detail != null) {
-            Text(detail, Modifier.padding(start = Spacing.xs), style = Daybook.type.numeric, color = if (selected) colors.textSecondary else colors.textTertiary)
+            Text(detail, Modifier.padding(start = Spacing.xs), style = Mizan.type.numeric, color = if (selected) colors.textSecondary else colors.textTertiary)
         }
     }
 }
@@ -111,41 +112,36 @@ fun VerticalTabHeading(text: String, modifier: Modifier = Modifier) {
     Text(
         text.uppercase(),
         modifier.padding(start = Spacing.s + Spacing.xxs, top = Spacing.l, bottom = Spacing.xs),
-        style = Daybook.type.label,
-        color = Daybook.colors.textTertiary,
+        style = Mizan.type.label,
+        color = Mizan.colors.textTertiary,
     )
 }
 
 /**
- * An entry of the phone's index along the bottom: the section's number above its name,
- * both small. The open section is in full ink with a vermilion rule along its top edge,
- * where it meets the page.
+ * A destination in the phone's bar along the bottom: its name alone, small. The open one
+ * is in sage with a short sage rule along its top edge, where it meets the page.
  */
 @Composable
-fun IndexBarItem(
-    number: String,
+fun TabBarItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Daybook.colors
-    androidx.compose.foundation.layout.Column(
+    val colors = Mizan.colors
+    Box(
         modifier
             .fillMaxHeight()
             .selectable(selected, role = Role.Tab, onClick = onClick)
             .drawBehind {
-                if (selected) drawRect(colors.accent, Offset(size.width * 0.2f, 0f), Size(size.width * 0.6f, Stroke.mark.toPx()))
-            }
-            .padding(top = Spacing.s),
-        horizontalAlignment = Alignment.CenterHorizontally,
+                if (selected) drawRect(colors.accent, Offset(size.width / 2 - 12.dp.toPx(), 0f), Size(24.dp.toPx(), Stroke.mark.toPx()))
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        Text(number, style = Daybook.type.index, color = if (selected) colors.accent else colors.textTertiary)
         Text(
             label,
-            Modifier.padding(top = Spacing.xxs),
-            style = Daybook.type.caption.copy(fontFamily = Daybook.type.body.fontFamily),
-            color = if (selected) colors.textPrimary else colors.textSecondary,
+            style = if (selected) Mizan.type.bodyStrong.copy(fontSize = Mizan.type.caption.fontSize) else Mizan.type.caption,
+            color = if (selected) colors.accent else colors.textSecondary,
         )
     }
 }

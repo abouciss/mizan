@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * Which colour each course has: course id to a slot in [DaybookColors.courses].
+ * Which colour each course has: course id to a slot in [MizanColors.courses].
  * Provided once at the root, so any row can mark its course without every screen
  * passing colours around.
  */
@@ -26,7 +26,7 @@ val LocalCourseColors = staticCompositionLocalOf<Map<String, Int>> { emptyMap() 
 @ReadOnlyComposable
 fun courseColor(courseId: String?): Color? {
     val slot = courseId?.let { LocalCourseColors.current[it] } ?: return null
-    val palette = Daybook.colors.courses
+    val palette = Mizan.colors.courses
     return palette[slot % palette.size]
 }
 
@@ -45,6 +45,6 @@ fun CourseMark(courseId: String?, modifier: Modifier = Modifier) {
 fun CourseLabel(courseId: String?, text: String, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         CourseMark(courseId)
-        Text(text, style = Daybook.type.caption, color = Daybook.colors.textTertiary, maxLines = 1)
+        Text(text, style = Mizan.type.caption, color = Mizan.colors.textTertiary, maxLines = 1)
     }
 }

@@ -12,3 +12,6 @@ iosApp/Resources/compose-resources/
 iosApp/.build/
 iosApp/xtool/
 iosApp/.swiftpm/
+
+# xtool editor support, generated per machine
+iosApp/.bsp/

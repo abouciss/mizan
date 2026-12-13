@@ -1,4 +1,4 @@
-# Daybook for iPhone
+# MIZAN for iPhone
 
 The iPhone app is the shared Compose UI (`:shared`) in a small SwiftUI shell, built and
 installed with [xtool](https://github.com/xtool-org/xtool). xtool works on Linux, so no Mac
@@ -9,7 +9,7 @@ runners.
 Kotlin (shared, core/*) ──CI, macOS──▶ Shared.xcframework + compose-resources
                                               │  scripts/fetch-framework.sh
                                               ▼
-iosApp/ (Swift package) ──xtool, Linux or macOS──▶ Daybook.app ──▶ your iPhone
+iosApp/ (Swift package) ──xtool, Linux or macOS──▶ Mizan.app ──▶ your iPhone
 ```
 
 ## What CI does
@@ -19,8 +19,8 @@ iosApp/ (Swift package) ──xtool, Linux or macOS──▶ Daybook.app ──�
 - **checks** (Ubuntu): the JVM tests, the database migrations, the server tests, and an
   iOS compile of the shared code.
 - **ios-framework** (macOS): links `Shared.xcframework` (release, `arm64` iPhone) and
-  gathers the Compose resources (the Mincho, Gothic and Mono fonts). It publishes both as
-  `daybook-ios.zip` on the rolling `ios-latest` release. Pull requests get the zip as a
+  gathers the Compose resources (the Garamond, Plex and Amiri fonts). It publishes both as
+  `mizan-ios.zip` on the rolling `ios-latest` release. Pull requests get the zip as a
   workflow artifact instead.
 
 ## Build and install
@@ -38,7 +38,7 @@ scripts/fetch-framework.sh   # Shared.xcframework and the fonts from the last CI
 xtool dev                    # build, sign, install and launch on the connected iPhone
 ```
 
-- `xtool dev build --ipa` builds `xtool/Daybook.ipa` without installing it.
+- `xtool dev build --ipa` builds `xtool/Mizan.ipa` without installing it.
 - To use the build of one CI run (for example a pull request), pass its id:
   `scripts/fetch-framework.sh <run-id>`.
 
@@ -50,18 +50,22 @@ again to renew it.
 
 ## The layout on a phone
 
-Below 600 points of width (any iPhone held upright), `App.kt` switches to a phone layout:
+Below 600 points of width (any iPhone held upright), MIZAN is a journal rather than a
+workspace:
 
-- **Top and bottom:** a short masthead on top and the numbered index along the bottom,
-  within reach of a thumb. Content stays clear of the notch, the home indicator and the
-  keyboard.
+- **Today** is a page for the day: the day as a heading, the greeting, a line to write a task
+  on, the schedule in time order with the present marked, then what is due and the week
+  ahead.
+- **The bar** at the bottom holds Today, Tasks, Calendar, Courses and Plan. Settings opens from
+  the journal's header.
+- **Rows** are 44 points tall, and a long press opens the menus that a right-click opens on
+  the desktop.
 - **Tasks:** the tabs become a *View* menu above the list.
 - **Courses:** the list and a course's page show one at a time.
-- **Settings:** the pages are words along the top.
-- **Calendar:** opens on the day. Week and month are one tap away.
-- **Context menus:** a long press opens the menus that a right-click opens on the desktop.
+- **Calendar:** opens on the day; swipe sideways for the next or previous day.
+- **At launch** the mark shows on sage for a moment.
 
-Turned sideways, or on an iPad, the app has the desktop layout.
+Turned sideways, or on an iPad, the app takes the desktop layout.
 
 ## Files
 
@@ -70,7 +74,9 @@ Turned sideways, or on an iPad, the app has the desktop layout.
   the root of the app.
 - `Resources/Info.plist`: the display name, orientations, 120 Hz, and sync over the local
   network.
-- `Sources/Daybook/DaybookApp.swift`: starts Koin and shows the Compose UI.
+- `Sources/Mizan/MizanApp.swift`: starts Koin and shows the Compose UI.
 - `Frameworks/` and `Resources/compose-resources/`: fetched from CI; not in git.
 
-The database is `daybook.db` in the app's own container. Deleting the app deletes it.
+The database is `daybook.db` in the app's own container (the file keeps the app's former
+name, so nothing is lost across the rename). Deleting the app deletes it. The bundle id is
+unchanged for the same reason.

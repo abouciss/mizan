@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 fun Text(
     text: String,
     modifier: Modifier = Modifier,
-    style: TextStyle = Daybook.type.body,
+    style: TextStyle = Mizan.type.body,
     color: Color = Color.Unspecified,
     maxLines: Int = 1,
 ) {
@@ -48,12 +48,12 @@ fun Text(
 
 /** 1px horizontal separator. The default way to divide content: no cards, no boxes. */
 @Composable
-fun Hairline(modifier: Modifier = Modifier, color: Color = Daybook.colors.separator) {
+fun Hairline(modifier: Modifier = Modifier, color: Color = Mizan.colors.separator) {
     Box(modifier.fillMaxWidth().height(Stroke.hairline).background(color))
 }
 
 @Composable
-fun VerticalHairline(modifier: Modifier = Modifier, color: Color = Daybook.colors.separator) {
+fun VerticalHairline(modifier: Modifier = Modifier, color: Color = Mizan.colors.separator) {
     Box(modifier.fillMaxHeight().width(Stroke.hairline).background(color))
 }
 

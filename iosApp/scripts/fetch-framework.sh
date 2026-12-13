@@ -3,7 +3,7 @@
 # and the Compose resources (fonts). Puts them where Package.swift and xtool.yml expect.
 #
 #   scripts/fetch-framework.sh            # latest main, from the ios-latest release
-#   scripts/fetch-framework.sh 1234567    # the daybook-ios artifact of a given CI run id
+#   scripts/fetch-framework.sh 1234567    # the mizan-ios artifact of a given CI run id
 set -euo pipefail
 
 app_dir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,13 +12,13 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 if [[ $# -gt 0 ]]; then
-  gh run download "$1" --repo "$repo" --name daybook-ios --dir "$tmp"
+  gh run download "$1" --repo "$repo" --name mizan-ios --dir "$tmp"
 else
-  gh release download ios-latest --repo "$repo" --pattern daybook-ios.zip --dir "$tmp"
+  gh release download ios-latest --repo "$repo" --pattern mizan-ios.zip --dir "$tmp"
 fi
 
 mkdir -p "$tmp/unpacked"
-unzip -q "$tmp/daybook-ios.zip" -d "$tmp/unpacked"
+unzip -q "$tmp/mizan-ios.zip" -d "$tmp/unpacked"
 
 rm -rf "$app_dir/Frameworks/Shared.xcframework" "$app_dir/Resources/compose-resources"
 mkdir -p "$app_dir/Frameworks" "$app_dir/Resources"

@@ -28,7 +28,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.daybook.designsystem.CourseMark
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Radius
 import app.daybook.designsystem.SectionHeader
 import app.daybook.designsystem.Spacing
@@ -51,7 +51,7 @@ import kotlinx.datetime.LocalTime
 internal fun DayRail(agenda: DayAgenda?, week: List<TodayRow.Event>, now: kotlinx.datetime.LocalDateTime, modifier: Modifier) {
     Column(
         modifier
-            .background(Daybook.colors.panel)
+            .background(Mizan.colors.panel)
             .verticalScroll(rememberScrollState())
             .padding(start = Spacing.l, end = Spacing.l, top = Spacing.xl, bottom = Spacing.xl),
     ) {
@@ -61,8 +61,8 @@ internal fun DayRail(agenda: DayAgenda?, week: List<TodayRow.Event>, now: kotlin
             Text(
                 "All day · " + agenda.allDay.joinToString(", "),
                 Modifier.padding(start = Spacing.s, bottom = Spacing.s),
-                style = Daybook.type.caption,
-                color = Daybook.colors.textSecondary,
+                style = Mizan.type.caption,
+                color = Mizan.colors.textSecondary,
                 maxLines = 2,
             )
         }
@@ -70,8 +70,8 @@ internal fun DayRail(agenda: DayAgenda?, week: List<TodayRow.Event>, now: kotlin
             Text(
                 "Nothing scheduled today. Classes, planned study and timed deadlines are ruled in here.",
                 Modifier.padding(horizontal = Spacing.s).padding(bottom = Spacing.s),
-                style = Daybook.type.caption,
-                color = Daybook.colors.textTertiary,
+                style = Mizan.type.caption,
+                color = Mizan.colors.textTertiary,
                 maxLines = 2,
             )
         }
@@ -97,7 +97,7 @@ private const val MinBlockMinutes = 30
  */
 @Composable
 private fun DayTimeline(agenda: DayAgenda, nowMinute: Int) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val first = agenda.items.minOfOrNull { it.startMinute } ?: nowMinute
     val last = agenda.items.maxOfOrNull { maxOf(it.endMinute, it.startMinute + MinBlockMinutes) } ?: nowMinute
     val fromHour = minOf(8, first / 60, nowMinute / 60)
@@ -114,7 +114,7 @@ private fun DayTimeline(agenda: DayAgenda, nowMinute: Int) {
                 Text(
                     formatTime(LocalTime(hour, 0)),
                     Modifier.offset(y = top - 7.dp),
-                    style = Daybook.type.numeric,
+                    style = Mizan.type.numeric,
                     color = colors.textTertiary,
                 )
             }
@@ -148,7 +148,7 @@ private fun DayTimeline(agenda: DayAgenda, nowMinute: Int) {
             Text(
                 formatTime(LocalTime(nowMinute / 60, nowMinute % 60)),
                 Modifier.offset(y = top - 7.dp),
-                style = Daybook.type.numeric,
+                style = Mizan.type.numeric,
                 color = colors.accent,
             )
             Box(Modifier.padding(start = Gutter - 3.dp).offset(y = top - 3.dp).size(7.dp).background(colors.accent, CircleShape))
@@ -159,7 +159,7 @@ private fun DayTimeline(agenda: DayAgenda, nowMinute: Int) {
 
 @Composable
 private fun TimelineBlock(item: AgendaItem, height: Dp, modifier: Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val course = courseColor(item.courseId)
     val tone = course ?: colors.textTertiary
     val study = item.kind == AgendaKind.Study
@@ -182,31 +182,31 @@ private fun TimelineBlock(item: AgendaItem, height: Dp, modifier: Modifier) {
         Column(Modifier.weight(1f)) {
             val time = formatTimeRange(LocalTime(item.startMinute / 60, item.startMinute % 60), LocalTime(item.endMinute / 60 % 24, item.endMinute % 60))
             val title = if (study) "Study · ${item.title}" else item.title
-            Text(title, style = Daybook.type.caption, color = colors.textPrimary, maxLines = 1)
+            Text(title, style = Mizan.type.caption, color = colors.textPrimary, maxLines = 1)
             if (height >= 34.dp) {
                 Text(
                     listOfNotNull(time, item.detail).joinToString(" · "),
-                    style = Daybook.type.caption,
+                    style = Mizan.type.caption,
                     color = colors.textSecondary,
                     maxLines = 1,
                 )
             }
         }
-        if (item.kind == AgendaKind.Exam) Text("Exam", style = Daybook.type.label, color = colors.textSecondary)
+        if (item.kind == AgendaKind.Exam) Text("Exam", style = Mizan.type.label, color = colors.textSecondary)
     }
 }
 
 /** A deadline at its time: a short tick on the line and its title, in red once it has passed undone. */
 @Composable
 private fun DeadlineMark(item: AgendaItem, modifier: Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val color = if (item.past) colors.textTertiary else colors.danger
     Row(modifier.heightIn(min = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(10.dp).height(1.5.dp).background(color))
         Text(
             "Due ${formatTime(LocalTime(item.startMinute / 60, item.startMinute % 60))} · ${item.title}",
             Modifier.background(colors.panel).padding(horizontal = Spacing.xs),
-            style = Daybook.type.caption,
+            style = Mizan.type.caption,
             color = color,
             maxLines = 1,
         )
@@ -216,13 +216,13 @@ private fun DeadlineMark(item: AgendaItem, modifier: Modifier) {
 /** The rest of the week's events, by day: time, course mark, title, place. */
 @Composable
 private fun WeekList(events: List<TodayRow.Event>) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     events.forEach { e ->
         if (e.dateLabel != null) {
             Text(
                 e.dateLabel,
                 Modifier.padding(start = Spacing.s, top = Spacing.s, bottom = Spacing.xxs),
-                style = Daybook.type.bodyStrong,
+                style = Mizan.type.bodyStrong,
                 color = colors.textSecondary,
             )
         }
@@ -233,16 +233,16 @@ private fun WeekList(events: List<TodayRow.Event>) {
             Text(
                 e.occurrence.start?.time?.let(::formatTime) ?: "All day",
                 Modifier.width(Gutter),
-                style = Daybook.type.numeric,
+                style = Mizan.type.numeric,
                 color = colors.textTertiary,
             )
             Box(Modifier.width(14.dp)) { CourseMark(e.occurrence.event.courseId) }
-            Text(e.occurrence.title, Modifier.weight(1f), style = Daybook.type.caption, color = colors.textPrimary, maxLines = 1)
+            Text(e.occurrence.title, Modifier.weight(1f), style = Mizan.type.caption, color = colors.textPrimary, maxLines = 1)
             if (e.isExam) {
-                Text("Exam", Modifier.padding(start = Spacing.xs), style = Daybook.type.label, color = colors.textSecondary)
+                Text("Exam", Modifier.padding(start = Spacing.xs), style = Mizan.type.label, color = colors.textSecondary)
             } else {
                 e.occurrence.location?.let {
-                    Text(it, Modifier.padding(start = Spacing.xs), style = Daybook.type.caption, color = colors.textTertiary, maxLines = 1)
+                    Text(it, Modifier.padding(start = Spacing.xs), style = Mizan.type.caption, color = colors.textTertiary, maxLines = 1)
                 }
             }
         }
@@ -256,23 +256,23 @@ private fun WeekList(events: List<TodayRow.Event>) {
 @Composable
 internal fun ProgressMeter(progress: DayProgress, modifier: Modifier = Modifier) {
     if (progress.total == 0) return
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     Column(modifier, horizontalAlignment = Alignment.End) {
         Text(
             if (progress.done == progress.total) "All ${progress.total} done" else "${progress.done} of ${progress.total} done",
-            style = Daybook.type.numeric,
+            style = Mizan.type.numeric,
             color = colors.textSecondary,
         )
         Spacer(Modifier.height(Spacing.xs))
         if (progress.total <= 12) {
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 repeat(progress.total) { i ->
-                    Box(Modifier.size(width = 12.dp, height = 3.dp).background(if (i < progress.done) colors.textPrimary else colors.border))
+                    Box(Modifier.size(width = 12.dp, height = 3.dp).background(if (i < progress.done) colors.accent else colors.border))
                 }
             }
         } else {
             Box(Modifier.width(120.dp).height(3.dp).background(colors.border)) {
-                Box(Modifier.fillMaxWidth(progress.done.toFloat() / progress.total).fillMaxHeight().background(colors.textPrimary))
+                Box(Modifier.fillMaxWidth(progress.done.toFloat() / progress.total).fillMaxHeight().background(colors.accent))
             }
         }
     }

@@ -22,7 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.daybook.designsystem.Button
 import app.daybook.designsystem.ButtonStyle
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Dimension
 import app.daybook.designsystem.SectionHeader
 import app.daybook.designsystem.Spacing
@@ -131,7 +131,7 @@ fun SyncSection(viewModel: SyncSettingsViewModel, labelWidth: androidx.compose.u
     val form by viewModel.form.collectAsStateWithLifecycle()
     val conflicts by viewModel.conflicts.collectAsStateWithLifecycle()
     val signedIn = account?.signedIn == true
-    val colors = Daybook.colors
+    val colors = Mizan.colors
 
     SectionHeader("Sync", Modifier.padding(top = Spacing.l), inset = false)
     FormRow("Status", labelWidth) {
@@ -168,7 +168,7 @@ fun SyncSection(viewModel: SyncSettingsViewModel, labelWidth: androidx.compose.u
             conflicts.take(5).forEach { c ->
                 Text(
                     "${c.what} · ${c.fields}: kept ${c.remoteValue ?: "deleted"}, replaced ${c.localValue ?: "deleted"}",
-                    style = Daybook.type.caption,
+                    style = Mizan.type.caption,
                     color = colors.textTertiary,
                     maxLines = 2,
                 )
@@ -208,10 +208,10 @@ private fun SignInForm(viewModel: SyncSettingsViewModel, form: SyncForm, account
     ) {
         Button("Sign in", { viewModel.signIn(createAccount = false) }, style = ButtonStyle.Primary, enabled = !form.busy)
         Button("Create account", { viewModel.signIn(createAccount = true) }, style = ButtonStyle.Secondary, enabled = !form.busy)
-        if (form.busy) Text("Connecting…", color = Daybook.colors.textTertiary)
+        if (form.busy) Text("Connecting…", color = Mizan.colors.textTertiary)
     }
     form.error?.let {
-        Text(it, Modifier.padding(start = labelWidth + Spacing.s, bottom = Spacing.xs), color = Daybook.colors.danger, maxLines = 2)
+        Text(it, Modifier.padding(start = labelWidth + Spacing.s, bottom = Spacing.xs), color = Mizan.colors.danger, maxLines = 2)
     }
 }
 
@@ -224,7 +224,7 @@ private fun FormRow(label: String, labelWidth: androidx.compose.ui.unit.Dp, cont
         Modifier.fillMaxWidth().heightIn(min = Dimension.rowHeight).padding(horizontal = Spacing.s, vertical = Spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.width(labelWidth), color = Daybook.colors.textSecondary)
+        Text(label, Modifier.width(labelWidth), color = Mizan.colors.textSecondary)
         content()
     }
 }

@@ -45,7 +45,7 @@ import app.daybook.designsystem.AsyncContent
 import app.daybook.designsystem.Button
 import app.daybook.designsystem.CourseLabel
 import app.daybook.designsystem.CourseMark
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Dimension
 import app.daybook.designsystem.EmptyState
 import app.daybook.designsystem.Hairline
@@ -133,7 +133,7 @@ fun PlanScreen(viewModel: PlanViewModel = koinViewModel()) {
                 state,
                 viewModel,
                 back,
-                Modifier.align(Alignment.TopEnd).padding(Spacing.l).width(PaneWidth).fillMaxHeight().floatingSurface(Daybook.colors),
+                Modifier.align(Alignment.TopEnd).padding(Spacing.l).width(PaneWidth).fillMaxHeight().floatingSurface(Mizan.colors),
             )
         }
         ActionNoticeHost(state.notice, viewModel.interactions)
@@ -187,7 +187,7 @@ private fun PlanList(content: PlanContent, state: PlanUiState, viewModel: PlanVi
         }
         if (content.attention.isNotEmpty()) {
             item(key = "attention-header") {
-                SectionHeader("Needs attention", detail = content.attention.size.toString(), color = Daybook.colors.danger, inset = false)
+                SectionHeader("Needs attention", detail = content.attention.size.toString(), color = Mizan.colors.danger, inset = false)
             }
             items(content.attention, key = { "attention:" + it.item.id }) { entry ->
                 ItemRow(entry, content, state, viewModel)
@@ -214,15 +214,15 @@ private fun PlanList(content: PlanContent, state: PlanUiState, viewModel: PlanVi
 @Composable
 private fun Why(content: PlanContent) {
     Column(Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.s, top = Spacing.m, bottom = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-        for (line in content.explanation) Text(line, style = Daybook.type.caption, color = Daybook.colors.textSecondary, maxLines = 3)
-        Text("Planned at ${formatTime(content.plannedAt.time)}.", style = Daybook.type.caption, color = Daybook.colors.textTertiary)
+        for (line in content.explanation) Text(line, style = Mizan.type.caption, color = Mizan.colors.textSecondary, maxLines = 3)
+        Text("Planned at ${formatTime(content.plannedAt.time)}.", style = Mizan.type.caption, color = Mizan.colors.textTertiary)
     }
 }
 
 @Composable
 private fun SessionRow(session: PlannedSession, content: PlanContent, state: PlanUiState, viewModel: PlanViewModel) {
     val entry = content.item(session.itemId) ?: return
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val past = session.end <= state.now
     val current = !past && session.start <= state.now
     val selected = state.selectedSessionKey == session.key
@@ -233,14 +233,14 @@ private fun SessionRow(session: PlannedSession, content: PlanContent, state: Pla
             KindWord(entry)
             content.courseLabel(entry)?.let { CourseLabel(entry.item.courseId, it) }
             if (session.parts > 1) {
-                Text("${session.part}/${session.parts}", Modifier.padding(start = Spacing.s), style = Daybook.type.numeric, color = colors.textTertiary)
+                Text("${session.part}/${session.parts}", Modifier.padding(start = Spacing.s), style = Mizan.type.numeric, color = colors.textTertiary)
             }
         },
     ) {
         Text(
             formatTimeRange(session.start.time, session.end.time),
             Modifier.width(TimeColumn),
-            style = Daybook.type.numeric,
+            style = Mizan.type.numeric,
             color = when {
                 current -> colors.accent
                 past -> colors.textTertiary
@@ -259,12 +259,12 @@ private fun SessionRow(session: PlannedSession, content: PlanContent, state: Pla
 /** Exams say so in words, as on Today and the calendar; other kinds need no marker here. */
 @Composable
 private fun KindWord(entry: ItemPlan) {
-    if (entry.item.kind == WorkKind.Exam) Text("Exam", style = Daybook.type.label, color = Daybook.colors.textSecondary)
+    if (entry.item.kind == WorkKind.Exam) Text("Exam", style = Mizan.type.label, color = Mizan.colors.textSecondary)
 }
 
 @Composable
 private fun ItemRow(entry: ItemPlan, content: PlanContent, state: PlanUiState, viewModel: PlanViewModel) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val (status, danger) = statusText(entry)
     ListRow(
         selected = state.selectedItemId == entry.item.id && state.selectedSessionKey == null,
@@ -272,10 +272,10 @@ private fun ItemRow(entry: ItemPlan, content: PlanContent, state: PlanUiState, v
         trailing = {
             KindWord(entry)
             content.courseLabel(entry)?.let { CourseLabel(entry.item.courseId, it) }
-            Text(status, style = Daybook.type.caption, color = if (danger) colors.danger else colors.textTertiary)
+            Text(status, style = Mizan.type.caption, color = if (danger) colors.danger else colors.textTertiary)
         },
     ) {
-        Text(formatDeadlineShort(entry.item.deadline, state.today), Modifier.width(TimeColumn), style = Daybook.type.numeric, color = colors.textTertiary, maxLines = 1)
+        Text(formatDeadlineShort(entry.item.deadline, state.today), Modifier.width(TimeColumn), style = Mizan.type.numeric, color = colors.textTertiary, maxLines = 1)
         Text(entry.item.title, Modifier.weight(1f), maxLines = 1)
     }
 }
@@ -286,14 +286,14 @@ private fun ItemRow(entry: ItemPlan, content: PlanContent, state: PlanUiState, v
  */
 @Composable
 private fun PlanOverview(content: PlanContent, state: PlanUiState, modifier: Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val limit = state.preferences.dailyLimitMinutes.coerceAtLeast(1)
     fun courseOf(s: PlannedSession) = content.item(s.itemId)?.item?.courseId
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.xl)) {
         SectionHeader("By day", detail = "limit ${formatDuration(limit)}", inset = false)
         content.days.forEach { day ->
             Row(Modifier.fillMaxWidth().heightIn(min = 26.dp).padding(horizontal = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-                Text(formatRelativeDate(day.date, state.today), Modifier.width(76.dp), style = Daybook.type.caption, color = colors.textSecondary)
+                Text(formatRelativeDate(day.date, state.today), Modifier.width(76.dp), style = Mizan.type.caption, color = colors.textSecondary)
                 // One segment per course, in its colour, on a track as long as the daily limit.
                 Row(Modifier.weight(1f).height(6.dp).background(colors.border.copy(alpha = 0.5f), RoundedCornerShape(1.dp))) {
                     day.sessions.groupBy(::courseOf).forEach { (courseId, sessions) ->
@@ -303,7 +303,7 @@ private fun PlanOverview(content: PlanContent, state: PlanUiState, modifier: Mod
                     val rest = 1f - day.minutes.toFloat() / maxOf(limit, day.minutes)
                     if (rest > 0f) Spacer(Modifier.weight(rest))
                 }
-                Text(formatDuration(day.minutes), Modifier.width(56.dp), style = Daybook.type.numeric.copy(textAlign = TextAlign.End), color = colors.textSecondary)
+                Text(formatDuration(day.minutes), Modifier.width(56.dp), style = Mizan.type.numeric.copy(textAlign = TextAlign.End), color = colors.textSecondary)
             }
         }
         SectionHeader("By course", inset = false, modifier = Modifier.padding(top = Spacing.l))
@@ -312,8 +312,8 @@ private fun PlanOverview(content: PlanContent, state: PlanUiState, modifier: Mod
             .forEach { (courseId, minutes) ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 26.dp).padding(horizontal = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(14.dp)) { CourseMark(courseId) }
-                    Text(courseId?.let { content.records.courses[it]?.name } ?: "No course", Modifier.weight(1f), style = Daybook.type.caption, color = colors.textPrimary)
-                    Text(formatDuration(minutes), style = Daybook.type.numeric, color = colors.textSecondary)
+                    Text(courseId?.let { content.records.courses[it]?.name } ?: "No course", Modifier.weight(1f), style = Mizan.type.caption, color = colors.textPrimary)
+                    Text(formatDuration(minutes), style = Mizan.type.numeric, color = colors.textSecondary)
                 }
             }
     }
@@ -332,8 +332,8 @@ internal fun statusText(entry: ItemPlan): Pair<String, Boolean> = when (entry.st
 @Composable
 internal fun PaneTitle(text: String, sub: String?) {
     Column(Modifier.fillMaxWidth().padding(bottom = Spacing.s)) {
-        Text(text, style = Daybook.type.heading)
-        sub?.let { Text(it, style = Daybook.type.caption, color = Daybook.colors.textTertiary) }
+        Text(text, style = Mizan.type.heading)
+        sub?.let { Text(it, style = Mizan.type.caption, color = Mizan.colors.textTertiary) }
     }
     Hairline()
     Spacer(Modifier.height(Spacing.s))

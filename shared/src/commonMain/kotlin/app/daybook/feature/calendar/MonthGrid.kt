@@ -21,7 +21,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Spacing
 import app.daybook.designsystem.Stroke
 import app.daybook.designsystem.Text
@@ -39,14 +39,14 @@ private val DayNumberHeight = 22.dp
 
 @Composable
 internal fun MonthGrid(content: CalendarContent, state: CalendarUiState, actions: CalendarActions, modifier: Modifier = Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     Column(modifier) {
         Row(Modifier.fillMaxWidth()) {
             content.days.take(7).forEach { day ->
                 Text(
                     formatWeekdayShort(day.date),
                     Modifier.weight(1f).padding(horizontal = Spacing.xs, vertical = Spacing.xs),
-                    style = Daybook.type.caption,
+                    style = Mizan.type.caption,
                     color = colors.textTertiary,
                 )
             }
@@ -66,7 +66,7 @@ private sealed interface CellItem {
 
 @Composable
 private fun MonthCell(day: CalendarDay, content: CalendarContent, state: CalendarUiState, actions: CalendarActions, modifier: Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val selected = state.position.selectedKey
     val focused = state.anchor == day.date
     BoxWithConstraints(
@@ -96,7 +96,7 @@ private fun MonthCell(day: CalendarDay, content: CalendarContent, state: Calenda
                     .height(DayNumberHeight)
                     .clickable(role = Role.Button, onClickLabel = "Show this day") { actions.openDay(day.date) }
                     .padding(horizontal = Spacing.xs, vertical = 3.dp),
-                style = Daybook.type.numeric.copy(fontWeight = if (day.isToday) FontWeight.SemiBold else FontWeight.Normal),
+                style = Mizan.type.numeric.copy(fontWeight = if (day.isToday) FontWeight.SemiBold else FontWeight.Normal),
                 color = when {
                     day.isToday -> colors.accent
                     day.inPeriod -> colors.textPrimary
@@ -117,7 +117,7 @@ private fun MonthCell(day: CalendarDay, content: CalendarContent, state: Calenda
             }
             if (items.size > room) {
                 Box(Modifier.height(LineHeight).clickable { actions.openDay(day.date) }.padding(horizontal = Spacing.xs)) {
-                    Text("+${items.size - room} more", style = Daybook.type.caption, color = colors.textSecondary)
+                    Text("+${items.size - room} more", style = Mizan.type.caption, color = colors.textSecondary)
                 }
             }
         }

@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.daybook.designsystem.AsyncContent
 import app.daybook.designsystem.CourseMark
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.EmptyState
 import app.daybook.designsystem.SectionHeader
 import app.daybook.designsystem.Spacing
@@ -49,7 +49,7 @@ import kotlinx.datetime.plus
 import org.koin.compose.viewmodel.koinViewModel
 
 /*
- * Insights, set like a ledger's summary page: figures first, then the weeks, the
+ * Insights, set like the summary page of a journal: figures first, then the weeks, the
  * courses, the days. Ink for what happened, the accent only for this week and today.
  */
 
@@ -116,15 +116,15 @@ private fun days(n: Int) = if (n == 1) "1 day" else "$n days"
 @Composable
 private fun Figure(label: String, value: String, accent: Boolean = false) {
     Column(Modifier.widthIn(min = 96.dp)) {
-        Text(label.uppercase(), style = Daybook.type.label, color = Daybook.colors.textTertiary)
-        Text(value, Modifier.padding(top = Spacing.xxs), style = Daybook.type.heading, color = if (accent) Daybook.colors.accent else Daybook.colors.textPrimary)
+        Text(label.uppercase(), style = Mizan.type.label, color = Mizan.colors.textTertiary)
+        Text(value, Modifier.padding(top = Spacing.xxs), style = Mizan.type.heading, color = if (accent) Mizan.colors.accent else Mizan.colors.textPrimary)
     }
 }
 
 /** A bar per week, the current one last and in full ink, its figure above it. */
 @Composable
 private fun WeekBars(values: List<Int>, labels: List<String>, figure: (Int) -> String) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val max = values.maxOrNull()?.coerceAtLeast(1) ?: 1
     val height = 88.dp
     // Bars narrow to fit a phone; on a wide page they keep their width.
@@ -134,14 +134,14 @@ private fun WeekBars(values: List<Int>, labels: List<String>, figure: (Int) -> S
         values.forEachIndexed { i, value ->
             val current = i == values.lastIndex
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (barWidth < 26.dp) figure(value).removeSuffix("h") else figure(value), style = Daybook.type.numeric, color = if (current) colors.textPrimary else colors.textTertiary, maxLines = 1)
+                Text(if (barWidth < 26.dp) figure(value).removeSuffix("h") else figure(value), style = Mizan.type.numeric, color = if (current) colors.textPrimary else colors.textTertiary, maxLines = 1)
                 Box(Modifier.width(barWidth).height(height), contentAlignment = Alignment.BottomCenter) {
                     if (value > 0) {
                         Box(
                             Modifier
                                 .width(barWidth)
                                 .height((height * (value.toFloat() / max)).coerceAtLeast(2.dp))
-                                .background(if (current) colors.textPrimary else colors.textTertiary.copy(alpha = 0.6f)),
+                                .background(if (current) colors.accent else colors.accent.copy(alpha = 0.4f)),
                         )
                     } else {
                         Box(Modifier.width(barWidth).height(1.dp).background(colors.border))
@@ -150,7 +150,7 @@ private fun WeekBars(values: List<Int>, labels: List<String>, figure: (Int) -> S
                 Text(
                     if (barWidth < 26.dp) labels[i].removePrefix("W") else labels[i],
                     Modifier.padding(top = Spacing.xxs),
-                    style = Daybook.type.numeric,
+                    style = Mizan.type.numeric,
                     color = if (current) colors.accent else colors.textTertiary,
                 )
             }
@@ -164,11 +164,11 @@ private val BarWidth = 30.dp
 /** Each course's share of the study, longest first, as a ruled bar in its colour. */
 @Composable
 private fun CourseTimes(insights: Insights, names: Map<String, String>) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val total = insights.byCourse.sumOf { it.minutes }.coerceAtLeast(1)
     val longest = insights.byCourse.maxOfOrNull { it.minutes }?.coerceAtLeast(1) ?: 1
     if (insights.byCourse.isEmpty()) {
-        Text("No study logged in these weeks.", Modifier.padding(Spacing.s), style = Daybook.type.caption, color = colors.textTertiary)
+        Text("No study logged in these weeks.", Modifier.padding(Spacing.s), style = Mizan.type.caption, color = colors.textTertiary)
         return
     }
     insights.byCourse.forEach { entry ->
@@ -186,11 +186,11 @@ private fun CourseTimes(insights: Insights, names: Map<String, String>) {
                         .background(courseColor(entry.courseId) ?: colors.textTertiary),
                 )
             }
-            Text(formatDuration(entry.minutes), Modifier.width(72.dp), style = Daybook.type.numeric.copy(textAlign = TextAlign.End), color = colors.textPrimary)
+            Text(formatDuration(entry.minutes), Modifier.width(72.dp), style = Mizan.type.numeric.copy(textAlign = TextAlign.End), color = colors.textPrimary)
             Text(
                 "${(entry.minutes * 100 + total / 2) / total}%",
                 Modifier.width(48.dp),
-                style = Daybook.type.numeric.copy(textAlign = TextAlign.End),
+                style = Mizan.type.numeric.copy(textAlign = TextAlign.End),
                 color = colors.textTertiary,
             )
         }
@@ -203,7 +203,7 @@ private fun CourseTimes(insights: Insights, names: Map<String, String>) {
  */
 @Composable
 private fun ConsistencyGrid(insights: Insights, today: LocalDate) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val first = today.minus(DatePeriod(days = ConsistencyDays - 1))
     val minutesOn = { date: LocalDate ->
         val index = (date.toEpochDays() - first.toEpochDays()).toInt()
@@ -214,13 +214,13 @@ private fun ConsistencyGrid(insights: Insights, today: LocalDate) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.padding(start = 40.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("M", "T", "W", "T", "F", "S", "S").forEach {
-                    Text(it, Modifier.width(cell), style = Daybook.type.numeric.copy(textAlign = TextAlign.Center), color = colors.textTertiary)
+                    Text(it, Modifier.width(cell), style = Mizan.type.numeric.copy(textAlign = TextAlign.Center), color = colors.textTertiary)
                 }
             }
             var week = weekStartOf(first)
             while (week <= today) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("W${isoWeekNumber(week)}", Modifier.width(36.dp), style = Daybook.type.numeric, color = colors.textTertiary)
+                    Text("W${isoWeekNumber(week)}", Modifier.width(36.dp), style = Mizan.type.numeric, color = colors.textTertiary)
                     for (d in 0 until 7) {
                         val date = week.plus(DatePeriod(days = d))
                         DayCell(minutesOn(date), date == today, cell)
@@ -239,21 +239,21 @@ private fun ConsistencyGrid(insights: Insights, today: LocalDate) {
     }
 }
 
-/** Ink for a day's study: none, light, medium, full. */
+/** Sage for a day's study, in three depths: under an hour, under two, more. */
 @Composable
 private fun inkFor(minutes: Int): Color? {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     return when {
         minutes <= 0 -> null
-        minutes < 60 -> colors.textTertiary.copy(alpha = 0.45f)
-        minutes < 120 -> colors.textSecondary
-        else -> colors.textPrimary
+        minutes < 60 -> colors.accent.copy(alpha = 0.35f)
+        minutes < 120 -> colors.accent.copy(alpha = 0.65f)
+        else -> colors.accent
     }
 }
 
 @Composable
 private fun DayCell(minutes: Int?, isToday: Boolean, size: Dp) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     if (minutes == null) {
         Spacer(Modifier.size(size))
         return
@@ -271,6 +271,6 @@ private fun DayCell(minutes: Int?, isToday: Boolean, size: Dp) {
 private fun LegendRow(minutes: Int, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         DayCell(minutes, isToday = false, size = 12.dp)
-        Text(label, Modifier.padding(start = Spacing.xs), style = Daybook.type.caption, color = Daybook.colors.textTertiary)
+        Text(label, Modifier.padding(start = Spacing.xs), style = Mizan.type.caption, color = Mizan.colors.textTertiary)
     }
 }

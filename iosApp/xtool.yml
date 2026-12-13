@@ -3,6 +3,6 @@ bundleID: io.github.abouciss.daybook
 iconPath: Resources/AppIcon.png
 # Keys merged over xtool's defaults: name, orientations, frame rate, local-network sync.
 infoPath: Resources/Info.plist
-# Copied to the root of Daybook.app, where Compose looks for fonts and other resources.
+# Copied to the root of Mizan.app, where Compose looks for fonts and other resources.
 resources:
   - Resources/compose-resources

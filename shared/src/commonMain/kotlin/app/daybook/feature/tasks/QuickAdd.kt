@@ -28,7 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.daybook.domain.DayTicker
 import app.daybook.domain.repository.TaskRepository
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Dimension
 import app.daybook.designsystem.Hairline
 import app.daybook.designsystem.Spacing
@@ -83,7 +83,7 @@ fun QuickAdd(onClose: () -> Unit, viewModel: QuickAddViewModel = koinViewModel()
     var text by remember { mutableStateOf(TextFieldValue("")) }
     val focus = remember { FocusRequester() }
     val error by viewModel.error.collectAsStateWithLifecycle()
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     // Scrim: dims the app so the panel reads as modal; clicking it closes the panel.
@@ -108,13 +108,13 @@ fun QuickAdd(onClose: () -> Unit, viewModel: QuickAddViewModel = koinViewModel()
                     onValueChange = { text = it },
                     placeholder = "New task",
                     bare = true,
-                    style = Daybook.type.heading.copy(fontWeight = null),
+                    style = Mizan.type.heading.copy(fontWeight = null),
                     onSubmit = { viewModel.submit(text.text, onSaved = onClose) },
                     onCancel = onClose,
                     modifier = Modifier.weight(1f).focusRequester(focus),
                 )
                 viewModel.preview(text.text)?.let {
-                    Text(it, Modifier.padding(start = Spacing.m), style = Daybook.type.numeric, color = colors.accent)
+                    Text(it, Modifier.padding(start = Spacing.m), style = Mizan.type.numeric, color = colors.accent)
                 }
             }
             Hairline()
@@ -124,10 +124,10 @@ fun QuickAdd(onClose: () -> Unit, viewModel: QuickAddViewModel = koinViewModel()
             ) {
                 Text(
                     error ?: "fri 17:00 · !! priority · ~1h estimate · #course · every mon",
-                    style = Daybook.type.caption,
+                    style = Mizan.type.caption,
                     color = if (error != null) colors.danger else colors.textTertiary,
                 )
-                Text("Enter to add · Esc to close", style = Daybook.type.caption, color = colors.textTertiary)
+                Text("Enter to add · Esc to close", style = Mizan.type.caption, color = colors.textTertiary)
             }
         }
     }

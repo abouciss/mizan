@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.daybook.designsystem.AsyncContent
 import app.daybook.designsystem.Button
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Dimension
 import app.daybook.designsystem.Glyph
 import app.daybook.designsystem.Hairline
@@ -124,6 +126,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = koinViewModel()) {
                     Box(
                         Modifier
                             .fillMaxSize()
+                            // On a phone a sideways swipe turns the page: the next or previous day, week or month.
+                            .then(if (phone) Modifier.swipeToStep { viewModel.step(it) } else Modifier)
                             .focusRequester(gridFocus)
                             .focusable()
                             .onKeyEvent { handleCalendarKey(it, state, viewModel, addFocus, openGoTo) },
@@ -150,7 +154,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = koinViewModel()) {
                     .padding(Spacing.l)
                     .width(DetailsWidth)
                     .fillMaxHeight()
-                    .floatingSurface(Daybook.colors),
+                    .floatingSurface(Mizan.colors),
             )
         }
         ActionNoticeHost(state.notice, viewModel.interactions)
@@ -179,7 +183,7 @@ private fun Navigator(
                     goTo = TextFieldValue("")
                     onDone()
                 } else if (goTo.text.isNotBlank()) {
-                    viewModel.interactions.showNotice(ActionNotice("“${goTo.text.trim()}” isn't a date Daybook understands.", isError = true))
+                    viewModel.interactions.showNotice(ActionNotice("“${goTo.text.trim()}” isn't a date MIZAN understands.", isError = true))
                 }
             },
             onCancel = { goTo = TextFieldValue(""); onDone() },
@@ -236,7 +240,7 @@ private fun AddRow(
             },
         )
         if (preview != null) {
-            Text(preview, Modifier.padding(start = Spacing.m), style = Daybook.type.numeric, color = Daybook.colors.accent)
+            Text(preview, Modifier.padding(start = Spacing.m), style = Mizan.type.numeric, color = Mizan.colors.accent)
         }
     }
 }
@@ -273,4 +277,18 @@ private fun handleCalendarKey(
         else -> return false
     }
     return true
+}
+
+/**
+ * Calls [onStep] with +1 or -1 when a drag ends far enough sideways (a quarter of an inch
+ * or so), and leaves vertical drags to the scroll beneath.
+ */
+private fun Modifier.swipeToStep(onStep: (Int) -> Unit): Modifier = pointerInput(Unit) {
+    val threshold = 56.dp.toPx()
+    var travelled = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { travelled = 0f },
+        onDragEnd = { if (kotlin.math.abs(travelled) > threshold) onStep(if (travelled < 0) 1 else -1) },
+        onHorizontalDrag = { change, amount -> travelled += amount; change.consume() },
+    )
 }

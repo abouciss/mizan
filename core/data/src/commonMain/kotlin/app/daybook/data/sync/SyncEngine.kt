@@ -60,7 +60,7 @@ class SyncEngine(
     private val api: SyncApi,
     private val clock: Clock,
     private val dispatchers: AppDispatchers,
-    private val deviceName: String = "Daybook",
+    private val deviceName: String = "MIZAN",
     private val newMutationId: () -> String = { Uuid.random().toString() },
 ) : SyncRunner {
     private val q = database.syncQueries

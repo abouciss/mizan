@@ -5,4 +5,4 @@ import io.ktor.client.engine.darwin.Darwin
 
 actual fun platformHttpClient(): HttpClient = HttpClient(Darwin)
 
-actual fun platformDeviceName(): String = "Daybook on iOS"
+actual fun platformDeviceName(): String = "MIZAN on iPhone"

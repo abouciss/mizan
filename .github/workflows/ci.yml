@@ -59,11 +59,11 @@ jobs:
           cp -R shared/build/XCFrameworks/release/Shared.xcframework out/Frameworks/
           cp -R shared/build/kotlin-multiplatform-resources/aggregated-resources/iosArm64/composeResources out/Resources/compose-resources/
           echo "${GITHUB_SHA}" > out/COMMIT
-          (cd out && zip -qry ../daybook-ios.zip .)
+          (cd out && zip -qry ../mizan-ios.zip .)
       - uses: actions/upload-artifact@v4
         with:
-          name: daybook-ios
-          path: daybook-ios.zip
+          name: mizan-ios
+          path: mizan-ios.zip
           retention-days: 14
       - name: Publish to the ios-latest release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -76,4 +76,4 @@ jobs:
           else
             gh release edit ios-latest --notes "$notes"
           fi
-          gh release upload ios-latest daybook-ios.zip --clobber
+          gh release upload ios-latest mizan-ios.zip --clobber

@@ -60,10 +60,11 @@ sealed interface MenuEntry {
 }
 
 /** Shared look for anything floating above content: menus, quick-add, notices. */
-fun Modifier.floatingSurface(colors: DaybookColors): Modifier {
+fun Modifier.floatingSurface(colors: MizanColors): Modifier {
     val shape = RoundedCornerShape(Radius.medium)
     return this
-        .shadow(if (colors.isDark) 10.dp else 6.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+        // Separated by its border and a lighter sheet; at night a faint shadow helps the edge.
+        .then(if (colors.isDark) Modifier.shadow(8.dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
         .background(colors.elevated, shape)
         .border(Stroke.hairline, colors.border, shape)
 }
@@ -74,7 +75,7 @@ fun Modifier.floatingSurface(colors: DaybookColors): Modifier {
  */
 @Composable
 fun ContextMenu(position: Offset, entries: List<MenuEntry>, onDismiss: () -> Unit) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val items = entries.filterIsInstance<MenuEntry.Item>()
     var highlighted by remember { mutableIntStateOf(-1) }
     val focus = remember { FocusRequester() }
@@ -127,7 +128,7 @@ fun ContextMenu(position: Offset, entries: List<MenuEntry>, onDismiss: () -> Uni
 
 @Composable
 private fun MenuItemRow(entry: MenuEntry.Item, highlighted: Boolean, onHover: (Boolean) -> Unit, onClick: () -> Unit) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     LaunchedEffect(hovered) { onHover(hovered) }
@@ -163,7 +164,7 @@ fun MenuButton(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     var open by remember { mutableStateOf(false) }
     var height by remember { mutableIntStateOf(0) }
     Box(modifier) {
@@ -177,8 +178,8 @@ fun MenuButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
-            if (label != null) Text(label, style = Daybook.type.body, color = colors.textTertiary)
-            Text(value, style = Daybook.type.body, color = if (highlighted) colors.textPrimary else colors.textSecondary)
+            if (label != null) Text(label, style = Mizan.type.body, color = colors.textTertiary)
+            Text(value, style = Mizan.type.body, color = if (highlighted) colors.textPrimary else colors.textSecondary)
             GlyphIcon(Glyph.ChevronDown, colors.textTertiary, size = 9.dp)
         }
         if (open) ContextMenu(Offset(0f, height.toFloat()), entries, onDismiss = { open = false })

@@ -38,7 +38,7 @@ import app.daybook.designsystem.AppShortcuts
 import app.daybook.designsystem.Checkbox
 import app.daybook.designsystem.ContextMenu
 import app.daybook.designsystem.CourseLabel
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Glyph
 import app.daybook.designsystem.GlyphIcon
 import app.daybook.designsystem.ListRow
@@ -82,7 +82,7 @@ fun AddTaskRow(
             },
         )
         if (preview != null) {
-            Text(preview, Modifier.padding(start = Spacing.m), style = Daybook.type.numeric, color = Daybook.colors.accent)
+            Text(preview, Modifier.padding(start = Spacing.m), style = Mizan.type.numeric, color = Mizan.colors.accent)
         }
     }
 }
@@ -102,7 +102,7 @@ fun TaskRow(
     /** Just ticked: shown done while the completion settles (see [ListInteractionState.completing]). */
     completing: Boolean = false,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val task = row.task
     val done = task.isCompleted || completing
     var menuAt by remember { mutableStateOf<Offset?>(null) }
@@ -116,16 +116,16 @@ fun TaskRow(
         onContextMenu = { position -> interactions.select(task.id); menuAt = position },
         leading = { Checkbox(done, onCheckedChange = { if (!completing) interactions.toggleCompleted(task.id) }) },
         trailing = {
-            row.tags?.let { Text(it, style = Daybook.type.caption, color = quiet) }
+            row.tags?.let { Text(it, style = Mizan.type.caption, color = quiet) }
             row.courseName?.let { CourseLabel(task.courseId, it) }
-            row.subtasks?.let { Text(it, style = Daybook.type.numeric, color = quiet) }
-            row.estimate?.let { Text(it, style = Daybook.type.numeric, color = quiet) }
+            row.subtasks?.let { Text(it, style = Mizan.type.numeric, color = quiet) }
+            row.estimate?.let { Text(it, style = Mizan.type.numeric, color = quiet) }
             if (row.repeats) GlyphIcon(Glyph.Repeat, quiet, size = 11.dp)
             PriorityMark(task.priority, dimmed = done)
             row.dueLabel?.let {
                 Text(
                     it,
-                    style = Daybook.type.numeric,
+                    style = Mizan.type.numeric,
                     color = when {
                         done -> quiet
                         row.overdue -> colors.danger
@@ -147,7 +147,7 @@ fun TaskRow(
                     drawLine(ink, Offset(0f, y), Offset(size.width * strike, y), strokeWidth = 1.dp.toPx())
                 }
             },
-            style = Daybook.type.body,
+            style = Mizan.type.body,
             color = ink,
         )
     }
@@ -161,10 +161,10 @@ fun TaskRow(
 @Composable
 fun PriorityMark(priority: Priority, dimmed: Boolean = false) {
     if (priority == Priority.None) return
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     Text(
         "!".repeat(priority.level),
-        style = Daybook.type.numeric.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+        style = Mizan.type.numeric.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
         color = when {
             dimmed -> colors.textTertiary
             priority == Priority.High -> colors.textPrimary
@@ -234,8 +234,8 @@ fun TaskEditRow(task: Task, today: LocalDate, interactions: TaskInteractions, on
             onValueChange = { due = it },
             placeholder = "No date",
             bare = true,
-            style = Daybook.type.numeric.copy(textAlign = TextAlign.End),
-            textColor = Daybook.colors.textSecondary,
+            style = Mizan.type.numeric.copy(textAlign = TextAlign.End),
+            textColor = Mizan.colors.textSecondary,
             onSubmit = commit,
             onCancel = cancel,
             modifier = Modifier.width(150.dp).padding(start = Spacing.m),
@@ -243,8 +243,8 @@ fun TaskEditRow(task: Task, today: LocalDate, interactions: TaskInteractions, on
         Text(
             preview?.label.orEmpty(),
             Modifier.width(132.dp).padding(start = Spacing.m),
-            style = Daybook.type.numeric,
-            color = if (preview?.valid == false) Daybook.colors.danger else Daybook.colors.accent,
+            style = Mizan.type.numeric,
+            color = if (preview?.valid == false) Mizan.colors.danger else Mizan.colors.accent,
         )
     }
 }

@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import app.daybook.designsystem.AppShortcuts
 import app.daybook.designsystem.Checkbox
 import app.daybook.designsystem.ContextMenu
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Hairline
 import app.daybook.designsystem.ListRow
 import app.daybook.designsystem.MenuButton
@@ -77,7 +77,7 @@ fun TaskDetails(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     fun reject(message: String) = interactions.showNotice(ActionNotice(message, isError = true))
     val recurrence = task.recurrence
 
@@ -87,7 +87,7 @@ fun TaskDetails(
             key = task.id to task.title,
             initial = task.title,
             placeholder = "Title",
-            style = Daybook.type.heading.copy(fontWeight = FontWeight.SemiBold),
+            style = Mizan.type.heading.copy(fontWeight = FontWeight.SemiBold),
             onDone = onDone,
         ) { text ->
             if (text.isBlank()) reject("A task needs a title.") else interactions.update(task.copy(title = text))
@@ -116,7 +116,7 @@ fun TaskDetails(
             ) { text ->
                 val due = if (text.isBlank()) null else parseDue(text, today)
                 when {
-                    text.isNotBlank() && due == null -> { reject("“${text.trim()}” isn't a date Daybook understands."); false }
+                    text.isNotBlank() && due == null -> { reject("“${text.trim()}” isn't a date MIZAN understands."); false }
                     due == null && task.recurrence != null -> { reject("A repeating task needs a date. Stop repeating first."); false }
                     else -> { interactions.update(task.copy(dueDate = due?.date, dueTime = due?.time)); true }
                 }
@@ -198,7 +198,7 @@ fun TaskDetails(
             Text(
                 "Moved from ${formatDate(recurrence.occurrenceDate, today)}; the series keeps its schedule.",
                 Modifier.padding(start = LabelWidth, top = Spacing.xxs),
-                style = Daybook.type.caption,
+                style = Mizan.type.caption,
                 color = colors.textTertiary,
             )
         }
@@ -215,7 +215,7 @@ fun TaskDetails(
 @Composable
 internal fun Field(label: String, content: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(LabelWidth), style = Daybook.type.body, color = Daybook.colors.textTertiary)
+        Text(label, Modifier.width(LabelWidth), style = Mizan.type.body, color = Mizan.colors.textTertiary)
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { content() }
     }
 }
@@ -232,8 +232,8 @@ internal fun CommitField(
     placeholder: String,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
-    style: androidx.compose.ui.text.TextStyle = Daybook.type.body,
-    textColor: androidx.compose.ui.graphics.Color = Daybook.colors.textPrimary,
+    style: androidx.compose.ui.text.TextStyle = Mizan.type.body,
+    textColor: androidx.compose.ui.graphics.Color = Mizan.colors.textPrimary,
     singleLine: Boolean = true,
     enabled: Boolean = true,
     preview: ((String) -> String?)? = null,
@@ -249,7 +249,7 @@ internal fun CommitField(
     }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (!enabled) {
-            Text(initial.ifEmpty { placeholder }, Modifier.weight(1f), color = Daybook.colors.textTertiary)
+            Text(initial.ifEmpty { placeholder }, Modifier.weight(1f), color = Mizan.colors.textTertiary)
             return@Row
         }
         TextField(
@@ -269,7 +269,7 @@ internal fun CommitField(
         )
         if (focused) {
             preview?.invoke(value.text)?.let {
-                Text(it, Modifier.padding(start = Spacing.s), style = Daybook.type.numeric, color = Daybook.colors.accent)
+                Text(it, Modifier.padding(start = Spacing.s), style = Mizan.type.numeric, color = Mizan.colors.accent)
             }
         }
     }
@@ -280,7 +280,7 @@ private fun Subtasks(task: Task, interactions: TaskInteractions, onDone: () -> U
     Row(verticalAlignment = Alignment.CenterVertically) {
         SectionHeader("Subtasks", Modifier.weight(1f))
         if (task.subtasks.isNotEmpty()) {
-            Text("${task.subtasksDone}/${task.subtasks.size}", style = Daybook.type.numeric, color = Daybook.colors.textTertiary)
+            Text("${task.subtasksDone}/${task.subtasks.size}", style = Mizan.type.numeric, color = Mizan.colors.textTertiary)
         }
     }
     task.subtasks.forEach { subtask -> SubtaskRow(subtask, interactions, onDone) }
@@ -306,7 +306,7 @@ private fun Subtasks(task: Task, interactions: TaskInteractions, onDone: () -> U
 
 @Composable
 private fun SubtaskRow(subtask: Subtask, interactions: TaskInteractions, onDone: () -> Unit) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     var value by remember(subtask.id, subtask.title) { mutableStateOf(TextFieldValue(subtask.title)) }
     var focused by remember { mutableStateOf(false) }
@@ -318,7 +318,7 @@ private fun SubtaskRow(subtask: Subtask, interactions: TaskInteractions, onDone:
             value = value,
             onValueChange = { value = it },
             bare = true,
-            style = if (subtask.done) Daybook.type.body.copy(textDecoration = TextDecoration.LineThrough) else Daybook.type.body,
+            style = if (subtask.done) Mizan.type.body.copy(textDecoration = TextDecoration.LineThrough) else Mizan.type.body,
             textColor = if (subtask.done) colors.textTertiary else colors.textPrimary,
             // Clearing a subtask's text and pressing Enter deletes it.
             onSubmit = { interactions.renameSubtask(subtask, value.text); onDone() },
@@ -354,7 +354,7 @@ internal fun Timestamps(today: LocalDate, vararg stamps: Pair<String, kotlin.tim
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         stamps.forEach { (label, instant) ->
             if (instant != null) {
-                Text("$label ${formatTimestamp(instant.toLocalDateTime(zone), today)}", style = Daybook.type.caption, color = Daybook.colors.textTertiary)
+                Text("$label ${formatTimestamp(instant.toLocalDateTime(zone), today)}", style = Mizan.type.caption, color = Mizan.colors.textTertiary)
             }
         }
     }

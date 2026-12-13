@@ -37,7 +37,7 @@ import app.daybook.designsystem.AppShortcuts
 import app.daybook.designsystem.AsyncContent
 import app.daybook.designsystem.Button
 import app.daybook.designsystem.CourseMark
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Dimension
 import app.daybook.designsystem.EmptyState
 import app.daybook.designsystem.Hairline
@@ -141,7 +141,7 @@ fun TasksScreen(viewModel: TasksViewModel = koinViewModel()) {
                     .padding(Spacing.l)
                     .width(DetailsWidth)
                     .fillMaxHeight()
-                    .floatingSurface(Daybook.colors),
+                    .floatingSurface(Mizan.colors),
             )
         }
         ActionNoticeHost(state.notice, interactions)
@@ -229,7 +229,7 @@ private fun EmptyTasks(state: TasksUiState, viewModel: TasksViewModel) {
  */
 @Composable
 private fun WorkloadPane(state: TasksUiState, viewModel: TasksViewModel, modifier: Modifier) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     Column(modifier.padding(horizontal = Spacing.l, vertical = Spacing.xl)) {
         SectionHeader("By course", inset = false)
         state.workload.forEach { load ->
@@ -252,11 +252,11 @@ private fun WorkloadPane(state: TasksUiState, viewModel: TasksViewModel, modifie
                             load.overdue.takeIf { it > 0 }?.let { "$it overdue" },
                             load.nextDue?.let { "next due $it" },
                         ).joinToString(" · "),
-                        style = Daybook.type.caption,
+                        style = Mizan.type.caption,
                         color = if (load.overdue > 0) colors.danger else colors.textTertiary,
                     )
                 }
-                if (load.estimateMinutes > 0) Text(formatDuration(load.estimateMinutes), style = Daybook.type.numeric, color = colors.textSecondary)
+                if (load.estimateMinutes > 0) Text(formatDuration(load.estimateMinutes), style = Mizan.type.numeric, color = colors.textSecondary)
             }
         }
     }
@@ -295,7 +295,7 @@ private fun TaskList(
                 is TaskListRow.Header -> SectionHeader(
                     title = row.title,
                     detail = row.count.toString(),
-                    color = if (row.emphasis) Daybook.colors.danger else Daybook.colors.textTertiary,
+                    color = if (row.emphasis) Mizan.colors.danger else Mizan.colors.textPrimary,
                     leading = row.courseId?.let { id -> { CourseMark(id) } },
                     modifier = Modifier.animateItem(),
                 )
@@ -317,8 +317,8 @@ private fun TaskList(
                 is TaskListRow.Note -> Text(
                     row.text,
                     Modifier.heightIn(min = Dimension.rowHeight).padding(start = Spacing.s + ListLeadingWidth, top = Spacing.s),
-                    style = Daybook.type.caption,
-                    color = Daybook.colors.textTertiary,
+                    style = Mizan.type.caption,
+                    color = Mizan.colors.textTertiary,
                 )
             }
         }

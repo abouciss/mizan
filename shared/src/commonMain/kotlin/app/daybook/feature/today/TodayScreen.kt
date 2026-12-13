@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -39,7 +40,7 @@ import app.daybook.designsystem.Checkbox
 import app.daybook.designsystem.CourseLabel
 import app.daybook.designsystem.CourseMark
 import app.daybook.designsystem.ContextMenu
-import app.daybook.designsystem.Daybook
+import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Dimension
 import app.daybook.designsystem.EmptyState
 import app.daybook.designsystem.Hairline
@@ -67,20 +68,29 @@ import org.koin.compose.viewmodel.koinViewModel
  * The day at a glance, in time order: what's late, what's on, what's due, and the
  * week ahead. Every row is live data; tasks can be completed, edited, deleted and
  * re-prioritised here exactly as on the Tasks screen.
+ *
+ * A desktop window sets it as a workspace: the day's entries on the page, its timeline
+ * in the margin beside it. A phone sets it as a journal: one page for the day (see
+ * [Journal]).
  */
 @Composable
-fun TodayScreen(onOpenTasks: () -> Unit, viewModel: TodayViewModel = koinViewModel()) {
+fun TodayScreen(onOpenTasks: () -> Unit, onOpenSettings: () -> Unit = {}, viewModel: TodayViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val courses by viewModel.courses.collectAsStateWithLifecycle()
     val interactions = viewModel.interactions
     val listFocus = remember { FocusRequester() }
 
     BoxWithConstraints(Modifier.fillMaxSize().onKeyEvent { handleUndoKey(it, state.interaction, interactions) }) {
+        if (maxWidth < Dimension.phoneMaxWidth) {
+            Journal(state, courses, viewModel, listFocus, onOpenTasks, onOpenSettings)
+            ActionNoticeHost(state.interaction.notice, interactions)
+            return@BoxWithConstraints
+        }
         // With room for it, the day's events move out of the list onto a timeline beside it.
         val withRail = maxWidth >= RailMinWidth
         val railWidth = (maxWidth - Dimension.contentMaxWidth).coerceIn(RailWidth, RailMaxWidth)
         Row(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).widthIn(max = Dimension.contentMaxWidth).fillMaxHeight().padding(horizontal = Spacing.xl)) {
+        Column(Modifier.weight(1f).widthIn(max = Dimension.contentMaxWidth).fillMaxHeight().padding(horizontal = Spacing.xxl)) {
             ScreenHeader(
                 state.greeting.ifEmpty { formatLongDate(state.today) },
                 subtitle = listOfNotNull(formatLongDate(state.today), state.agenda?.summary).joinToString(" · "),
@@ -122,13 +132,19 @@ private val RailMinWidth = 860.dp
 private val RailWidth = 300.dp
 private val RailMaxWidth = 420.dp
 
+/**
+ * The day's rows as one list. [lead] puts items before them in the same scroll: the
+ * journal's head and its schedule, on a phone.
+ */
 @Composable
-private fun TodayList(
+internal fun TodayList(
     rows: List<TodayRow>,
     state: TodayUiState,
     viewModel: TodayViewModel,
     focus: FocusRequester,
     onOpenTasks: () -> Unit,
+    modifier: Modifier = Modifier,
+    lead: LazyListScope.() -> Unit = {},
 ) {
     val interactions = viewModel.interactions
     val listState = rememberLazyListState()
@@ -137,20 +153,21 @@ private fun TodayList(
 
     LazyColumn(
         state = listState,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .focusRequester(focus)
             .onFocusChanged { listFocused = it.hasFocus }
             .focusable()
             .onKeyEvent { handleTaskListKey(it, state.interaction, interactions, onToggle = viewModel::toggle) },
     ) {
+        lead()
         items(rows, key = { it.key }) { row ->
             Box(Modifier.animateItem()) {
                 when (row) {
                     is TodayRow.Header -> SectionHeader(
                         row.title,
                         detail = row.count?.toString(),
-                        color = if (row.emphasis) Daybook.colors.danger else Daybook.colors.textTertiary,
+                        color = if (row.emphasis) Mizan.colors.danger else Mizan.colors.textPrimary,
                     )
                     is TodayRow.Event -> EventRow(row)
                     is TodayRow.TaskItem ->
@@ -187,7 +204,7 @@ private fun TodayList(
  */
 @Composable
 private fun EventRow(row: TodayRow.Event) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val past = row.timing == EventTiming.Past
     val primary = if (past) colors.textTertiary else colors.textPrimary
     val secondary = if (past) colors.textTertiary else colors.textSecondary
@@ -199,13 +216,13 @@ private fun EventRow(row: TodayRow.Event) {
         Text(
             row.dateLabel.orEmpty(),
             Modifier.width(if (row.upcoming) 72.dp else ListLeadingWidth),
-            style = Daybook.type.numeric,
+            style = Mizan.type.numeric,
             color = secondary,
         )
         Text(
             row.time,
             Modifier.width(96.dp),
-            style = Daybook.type.numeric,
+            style = Mizan.type.numeric,
             color = if (row.timing == EventTiming.Now) colors.accent else secondary,
         )
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -213,8 +230,8 @@ private fun EventRow(row: TodayRow.Event) {
             Text(row.occurrence.title, color = primary)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-            row.detail?.let { Text(it, style = Daybook.type.caption, color = secondary) }
-            if (row.isExam) Text("Exam", style = Daybook.type.label, color = secondary)
+            row.detail?.let { Text(it, style = Mizan.type.caption, color = secondary) }
+            if (row.isExam) Text("Exam", style = Mizan.type.label, color = secondary)
         }
     }
 }
@@ -228,7 +245,7 @@ private fun AssignmentRow(
     onSelect: () -> Unit,
     onToggle: () -> Unit,
 ) {
-    val colors = Daybook.colors
+    val colors = Mizan.colors
     val a = row.assignment
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     ListRow(
@@ -242,7 +259,7 @@ private fun AssignmentRow(
             row.dueLabel?.let {
                 Text(
                     it,
-                    style = Daybook.type.numeric,
+                    style = Mizan.type.numeric,
                     color = when {
                         a.isSubmitted -> colors.textTertiary
                         row.overdue -> colors.danger
@@ -254,7 +271,7 @@ private fun AssignmentRow(
     ) {
         Text(
             a.title,
-            style = if (a.isSubmitted) Daybook.type.body.copy(textDecoration = TextDecoration.LineThrough) else Daybook.type.body,
+            style = if (a.isSubmitted) Mizan.type.body.copy(textDecoration = TextDecoration.LineThrough) else Mizan.type.body,
             color = if (a.isSubmitted) colors.textTertiary else colors.textPrimary,
         )
     }
@@ -278,18 +295,18 @@ private fun LinkRow(text: String, onClick: () -> Unit) {
             .padding(start = Spacing.s + ListLeadingWidth, end = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = Daybook.type.caption, color = Daybook.colors.textSecondary)
+        Text(text, style = Mizan.type.caption, color = Mizan.colors.textSecondary)
     }
 }
 
-/** What is left of today, in a sentence under the header. */
+/** What is left of today, in a sentence under the header, like a note in the margin. */
 @Composable
-private fun DayLeftLine(text: String) {
+internal fun DayLeftLine(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        Modifier.padding(start = Spacing.s, bottom = Spacing.s),
-        style = Daybook.type.body,
-        color = Daybook.colors.textSecondary,
-        maxLines = 2,
+        modifier.padding(start = Spacing.s, top = Spacing.m, bottom = Spacing.s),
+        style = Mizan.type.annotation,
+        color = Mizan.colors.textSecondary,
+        maxLines = 3,
     )
 }
