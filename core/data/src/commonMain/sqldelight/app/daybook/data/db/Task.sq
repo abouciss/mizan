@@ -17,7 +17,9 @@ CREATE TABLE task (
     estimate_minutes INTEGER,
     -- A recurring task's series, and the date this occurrence was scheduled for.
     series_id TEXT REFERENCES task_series(id) ON DELETE SET NULL,
-    occurrence_date TEXT
+    occurrence_date TEXT,
+    -- Lower-case tag words without "#", space-separated and sorted (added in version 8).
+    tags TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX task_open ON task(completed_at, due_date);
@@ -72,7 +74,7 @@ SELECT count(*) FROM task WHERE series_id = ? AND occurrence_date = ?;
 insert:
 INSERT INTO task(
     id, title, due_date, completed_at, created_at, updated_at, priority,
-    description, due_time, course_id, estimate_minutes, series_id, occurrence_date
+    description, due_time, course_id, estimate_minutes, series_id, occurrence_date, tags
 )
 VALUES ?;
 
@@ -85,6 +87,7 @@ UPDATE task SET
     priority = :priority,
     course_id = :course_id,
     estimate_minutes = :estimate_minutes,
+    tags = :tags,
     updated_at = :updated_at
 WHERE id = :id;
 

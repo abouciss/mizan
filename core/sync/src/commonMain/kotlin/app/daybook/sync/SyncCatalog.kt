@@ -27,6 +27,7 @@ const val KeySeparator = "|"
 object SyncCatalog {
     val entities: List<EntitySpec> = listOf(
         EntitySpec("course"),
+        EntitySpec("grade"),
         EntitySpec(
             "task_series",
             groups = listOf(setOf("frequency", "repeat_interval", "weekdays", "start_date", "until_date")),
@@ -53,7 +54,7 @@ object SyncCatalog {
             "study_session",
             groups = listOf(setOf("date", "start_minute"), setOf("assignment_id", "task_id", "exam_event_id", "exam_date")),
         ),
-        EntitySpec("setting", keyColumns = listOf("key"), createdColumn = null, updatedColumn = null, syncedKeys = setOf("study_preferences")),
+        EntitySpec("setting", keyColumns = listOf("key"), createdColumn = null, updatedColumn = null, syncedKeys = setOf("study_preferences", "display_name")),
     )
 
     private val byName = entities.associateBy { it.name }

@@ -82,10 +82,11 @@ fun TodayScreen(onOpenTasks: () -> Unit, viewModel: TodayViewModel = koinViewMod
         Row(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).widthIn(max = Dimension.contentMaxWidth).fillMaxHeight().padding(horizontal = Spacing.xl)) {
             ScreenHeader(
-                formatLongDate(state.today),
-                subtitle = state.agenda?.summary,
+                state.greeting.ifEmpty { formatLongDate(state.today) },
+                subtitle = listOfNotNull(formatLongDate(state.today), state.agenda?.summary).joinToString(" · "),
                 trailing = { ProgressMeter(state.progress, Modifier.padding(bottom = 3.dp)) },
             )
+            state.dayLeft?.let { DayLeftLine(it) }
             AddTaskRow(
                 today = state.today,
                 onAdd = viewModel::add,
@@ -162,6 +163,7 @@ private fun TodayList(
                                 listFocused = listFocused,
                                 interactions = interactions,
                                 onFocusList = { focus.requestFocus() },
+                                completing = row.task.id in state.interaction.completing,
                             )
                         }
                     is TodayRow.AssignmentItem -> AssignmentRow(
@@ -278,4 +280,16 @@ private fun LinkRow(text: String, onClick: () -> Unit) {
     ) {
         Text(text, style = Daybook.type.caption, color = Daybook.colors.textSecondary)
     }
+}
+
+/** What is left of today, in a sentence under the header. */
+@Composable
+private fun DayLeftLine(text: String) {
+    Text(
+        text,
+        Modifier.padding(start = Spacing.s, bottom = Spacing.s),
+        style = Daybook.type.body,
+        color = Daybook.colors.textSecondary,
+        maxLines = 2,
+    )
 }

@@ -5,6 +5,7 @@ import app.daybook.data.LocalAssignmentRepository
 import app.daybook.data.LocalCalendarRepository
 import app.daybook.data.LocalCourseRepository
 import app.daybook.data.LocalStudySessionRepository
+import app.daybook.data.LocalGradeRepository
 import app.daybook.data.LocalTaskRepository
 import app.daybook.designsystem.Async
 import app.daybook.domain.model.Course
@@ -51,12 +52,13 @@ class CoursesViewModelTest {
     private val assignments = LocalAssignmentRepository(db, clock, io)
     private val calendar = LocalCalendarRepository(db, clock, io, TimeZone.UTC)
     private val study = LocalStudySessionRepository(db, clock, io)
+    private val grades = LocalGradeRepository(db, clock, io)
     private val minutes = MutableStateFlow(LocalDateTime(today, LocalTime(10, 0)))
     private lateinit var vm: CoursesViewModel
 
     @BeforeTest fun setUp() {
         Dispatchers.setMain(dispatcher)
-        vm = CoursesViewModel(courses, assignments, calendar, tasks, study, minutes, minutes.value)
+        vm = CoursesViewModel(courses, assignments, calendar, tasks, study, grades, minutes, minutes.value)
     }
 
     @AfterTest fun tearDown() = Dispatchers.resetMain()
@@ -146,5 +148,32 @@ class CoursesViewModelTest {
         fun course(id: String, at: String) = Course(id, id, null, null, false, Instant.parse(at))
         val slots = courseColorSlots(listOf(course("b", "2026-02-01T00:00:00Z"), course("a", "2026-01-01T00:00:00Z"), course("c", "2026-03-01T00:00:00Z")))
         assertEquals(mapOf("a" to 0, "b" to 1, "c" to 2), slots)
+    }
+
+    @Test fun gradesAreReadFromWhatIsTypedAndSummarized() = runTest {
+        observe()
+        val algebra = courses.add("Linear Algebra")
+        assertTrue(vm.addGrade(algebra.id, GradeForm("Quiz 1", "18/20", "20", "70%", "3 nov")))
+        assertTrue(vm.addGrade(algebra.id, GradeForm("Midterm", "60%", "40%", "", "")))
+        assertEquals(listOf("Quiz 1", "Midterm"), detail.grades.map { it.title })
+        assertEquals(14.0, detail.grades.first().classAverage) // 70% of 20
+        assertEquals(today, detail.grades.last().date) // blank means today
+        assertEquals(70.0, detail.gradeSummary.average!!, 1e-9)
+
+        assertEquals(false, vm.addGrade(algebra.id, GradeForm("Final", "lots", "40")))
+        assertEquals("Write the score as 17/20 or 85%.", vm.state.value.notice?.message)
+
+        vm.deleteGrade(detail.grades.first())
+        assertEquals(listOf("Midterm"), detail.grades.map { it.title })
+        vm.interactions.undo()
+        assertEquals(listOf("Quiz 1", "Midterm"), detail.grades.map { it.title })
+    }
+
+    @Test fun theListShowsEachCoursesNextDeadline() = runTest {
+        observe()
+        val algebra = courses.add("Linear Algebra")
+        assignments.add(algebra.id, "Problem set 7", LocalDate(2026, 12, 13), null)
+        assignments.add(algebra.id, "Problem set 8", LocalDate(2026, 12, 20), null)
+        assertEquals("Problem set 7 · due tomorrow", vm.state.value.nextDue[algebra.id])
     }
 }

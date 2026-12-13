@@ -17,11 +17,14 @@ import app.daybook.feature.tasks.inMemoryDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import app.daybook.feature.tasks.TaskInteractions
 import kotlinx.coroutines.test.setMain
 import app.daybook.domain.repository.add
 import kotlinx.datetime.LocalDate
@@ -80,6 +83,7 @@ class TodayViewModelTest {
 
         val id = rowsOf<TodayRow.TaskItem>().single().task.id
         vm.toggle(id)
+        advanceTimeBy(TaskInteractions.COMPLETION_SETTLE_MS * 2 + 1) // the tick settles, then saves
         // Still listed (struck through) so the day's progress reads true.
         assertTrue(rowsOf<TodayRow.TaskItem>().single().task.isCompleted)
         assertEquals(DayProgress(1, 1), vm.state.value.progress)
@@ -139,13 +143,13 @@ class TodayViewModelTest {
         observe()
         vm.add("Hand in form 10:30 !!")
         assertEquals(listOf("Due today"), headers)
-        assertEquals("10:30", rowsOf<TodayRow.TaskItem>().single().row.dueLabel)
+        assertEquals("due 10:30", rowsOf<TodayRow.TaskItem>().single().row.dueLabel)
 
         minutes.value = LocalDateTime(today, LocalTime(10, 31))
         assertEquals(listOf("Overdue"), headers)
         val row = rowsOf<TodayRow.TaskItem>().single().row
         assertTrue(row.overdue)
-        assertEquals("Today 10:30", row.dueLabel)
+        assertEquals("overdue since 10:30", row.dueLabel)
         assertEquals(DayProgress(0, 1), vm.state.value.progress)
     }
 
@@ -156,6 +160,7 @@ class TodayViewModelTest {
         assertTrue(rowsOf<TodayRow.TaskItem>().single().row.repeats)
 
         vm.toggle(first.id)
+        advanceTimeBy(TaskInteractions.COMPLETION_SETTLE_MS * 2 + 1) // the tick settles, then saves
         assertEquals("Completed “Water plants” · next tomorrow", vm.state.value.interaction.notice?.message)
         // Today's done item stays; tomorrow's occurrence appears in the week ahead.
         assertEquals(listOf("Due today", "Next 7 days"), headers)
@@ -172,5 +177,19 @@ class TodayViewModelTest {
         assertEquals(listOf("Next week"), rowsOf<TodayRow.TaskItem>().map { it.task.title })
         assertIs<TodayRow.Later>(rows.last())
         assertEquals(1, (rows.last() as TodayRow.Later).count)
+    }
+
+    @Test fun greetsByNameAndSaysWhatIsLeft() = runTest {
+        val named = TodayViewModel(tasks, assignments, courses, calendar, minutes, minutes.value, displayName = flowOf("Sam")) { it.atStartOfDayIn(TimeZone.UTC) }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { named.state.collect {} }
+        assertEquals("Good morning, Sam", named.state.value.greeting)
+        assertEquals("Nothing left on today.", named.state.value.dayLeft)
+
+        tasks.add("Email tutor", today)
+        tasks.add("Late reading", LocalDate(2026, 12, 10))
+        assertEquals("You have 2 things left today, 1 of them overdue.", named.state.value.dayLeft)
+
+        minutes.value = LocalDateTime(today, LocalTime(18, 30))
+        assertEquals("Good evening, Sam", named.state.value.greeting)
     }
 }

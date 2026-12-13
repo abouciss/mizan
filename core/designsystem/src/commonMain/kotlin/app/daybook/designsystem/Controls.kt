@@ -3,6 +3,16 @@ package app.daybook.designsystem
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +33,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -159,7 +170,8 @@ fun TextField(
                 contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
             ) {
                 if (value.text.isEmpty() && placeholder.isNotEmpty()) {
-                    Text(placeholder, style = style, color = colors.textTertiary)
+                    // Full width, so a right- or centre-aligned field's hint sits where its text will.
+                    Text(placeholder, Modifier.fillMaxWidth(), style = style, color = colors.textTertiary)
                 }
                 inner()
             }
@@ -178,6 +190,18 @@ fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
     val hovered by source.collectIsHoveredAsState()
     val shape = CircleShape
     val fill by animateColorAsState(if (checked) colors.textTertiary else Color.Transparent, tween(Motion.fast))
+    // Ticking draws the check left to right and gives the circle a small press-and-release;
+    // a box that is already checked when it appears just shows it.
+    val tick by animateFloatAsState(if (checked) 1f else 0f, tween(Motion.settle))
+    val scale = remember { Animatable(1f) }
+    var previous by remember { mutableStateOf(checked) }
+    LaunchedEffect(checked) {
+        if (checked && !previous) {
+            scale.snapTo(0.72f)
+            scale.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium))
+        }
+        previous = checked
+    }
     val outline = when {
         checked -> colors.textTertiary
         hovered -> colors.textPrimary
@@ -186,6 +210,7 @@ fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
     Box(
         modifier
             .size(Dimension.checkbox)
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
             .background(fill, shape)
             .border(Stroke.hairline, outline, shape)
             .toggleable(
@@ -197,7 +222,11 @@ fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) GlyphIcon(Glyph.Check, colors.background, size = Dimension.checkbox - 2.dp)
+        if (tick > 0f) {
+            Box(Modifier.drawWithContent { clipRect(right = size.width * tick) { this@drawWithContent.drawContent() } }) {
+                GlyphIcon(Glyph.Check, colors.background, size = Dimension.checkbox - 2.dp)
+            }
+        }
     }
 }
 

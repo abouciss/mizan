@@ -70,6 +70,10 @@ class MigrationTest {
         assertEquals(null to LocalTime(19, 0), event.timeZone to event.start) // floats, as before
         assertEquals("Hall", event.location)
         assertEquals(null to Priority.High, event.prepMinutes to event.prepPriority) // columns added in version 6
-        assertEquals(7L, DaybookDatabase.Schema.version)
+        assertEquals(emptyList(), migrated.tags) // column added in version 8
+        val grades = LocalGradeRepository(db, FakeClock(), testDispatchers) // table added in version 8
+        grades.add(course.id, app.daybook.domain.repository.GradeInput("Quiz", 8.0, 10.0, 10.0, null, LocalDate(2026, 12, 1)))
+        assertEquals(1, grades.observeForCourse(course.id).first().size)
+        assertEquals(8L, DaybookDatabase.Schema.version)
     }
 }

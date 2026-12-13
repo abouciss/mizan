@@ -51,7 +51,11 @@ import app.daybook.designsystem.Spacing
 import app.daybook.designsystem.Text
 import app.daybook.designsystem.VerticalHairline
 import app.daybook.designsystem.floatingSurface
-import app.daybook.domain.CourseFilter
+import app.daybook.domain.TaskView
+import app.daybook.designsystem.VerticalTab
+import app.daybook.designsystem.VerticalTabHeading
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import app.daybook.domain.StatusFilter
 import app.daybook.domain.TaskSort
 import app.daybook.domain.formatDuration
@@ -60,10 +64,12 @@ import org.koin.compose.viewmodel.koinViewModel
 
 /**
  * Below this width the details pane floats over the list instead of sitting beside
- * it. The default window (1100 wide, less the sidebar) is just above it.
+ * it, with the tabs on the left. The default window (1100 wide) is just above it.
  */
-private val SideBySideMinWidth = 840.dp
+private val SideBySideMinWidth = 1040.dp
 private val DetailsWidth = 320.dp
+private val RailWidth = 208.dp
+private val RailCompactWidth = 176.dp
 
 @Composable
 fun TasksScreen(viewModel: TasksViewModel = koinViewModel()) {
@@ -75,6 +81,8 @@ fun TasksScreen(viewModel: TasksViewModel = koinViewModel()) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sideBySide = maxWidth >= SideBySideMinWidth
+        // A phone has no room for the tabs beside the list; they become a menu above it.
+        val phone = maxWidth < Dimension.phoneMaxWidth
         // No empty pane waiting for a selection: it appears when there is something to show.
         val showDetails = state.selectedTask != null && if (sideBySide) state.detailsOpen else overlayOpen
         val toggleDetails = { if (sideBySide) viewModel.toggleDetails() else overlayOpen = !overlayOpen }
@@ -88,11 +96,18 @@ fun TasksScreen(viewModel: TasksViewModel = koinViewModel()) {
                 }
             },
         ) {
+            if (!phone) {
+                TaskTabsRail(state, viewModel, Modifier.width(if (sideBySide) RailWidth else RailCompactWidth).fillMaxHeight())
+                VerticalHairline()
+            }
             // The list keeps its reading width; the pane sits right beside it, not at the window's edge.
             Column(Modifier.weight(1f, fill = false).fillMaxHeight()) {
-                Column(Modifier.widthIn(max = Dimension.contentMaxWidth).fillMaxSize().padding(horizontal = Spacing.xl)) {
-                    ScreenHeader("Tasks", subtitle = state.summary)
-                    FilterBar(state, viewModel)
+                Column(Modifier.widthIn(max = Dimension.contentMaxWidth).fillMaxSize().padding(horizontal = if (phone) Spacing.l else Spacing.xl)) {
+                    ScreenHeader(
+                        if (state.isFiltered) "Tasks · ${state.viewLabel}" else "Tasks",
+                        subtitle = state.summary,
+                    )
+                    FilterBar(state, viewModel, phone)
                     AddTaskRow(
                         today = state.today,
                         onAdd = viewModel::add,
@@ -133,51 +148,58 @@ fun TasksScreen(viewModel: TasksViewModel = koinViewModel()) {
     }
 }
 
-/** Status, course and priority filters, and grouping at the end, in one quiet line. */
+/** Status on the left, grouping at the end, in one quiet line. Views are the tabs beside the list. */
 @Composable
-private fun FilterBar(state: TasksUiState, viewModel: TasksViewModel) {
-    val filter = state.filter
+private fun FilterBar(state: TasksUiState, viewModel: TasksViewModel, phone: Boolean) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        SegmentedControl(StatusFilter.entries, filter.status, viewModel::setStatus, label = { it.label })
-        Spacer(Modifier.width(Spacing.s))
-        val courseLabel = when (val c = filter.course) {
-            CourseFilter.Any -> "Any"
-            CourseFilter.NoCourse -> "None"
-            is CourseFilter.Only -> state.courseNames[c.courseId] ?: "Any"
-        }
-        MenuButton(
-            label = "Course",
-            value = courseLabel,
-            highlighted = filter.course != CourseFilter.Any,
-            entries = buildList {
-                add(MenuEntry.Item("Any course", checked = filter.course == CourseFilter.Any) { viewModel.setCourseFilter(CourseFilter.Any) })
-                add(MenuEntry.Item("No course", checked = filter.course == CourseFilter.NoCourse) { viewModel.setCourseFilter(CourseFilter.NoCourse) })
-                if (state.courses.isNotEmpty()) add(MenuEntry.Separator)
-                state.courses.forEach { course ->
-                    val option = CourseFilter.Only(course.id)
-                    add(MenuEntry.Item(course.name, checked = filter.course == option) { viewModel.setCourseFilter(option) })
-                }
-            },
-        )
-        MenuButton(
-            label = "Priority",
-            value = if (filter.minPriority == Priority.None) "Any" else "${filter.minPriority.label}+".replace("High+", "High"),
-            highlighted = filter.minPriority != Priority.None,
-            entries = Priority.entries.map { p ->
-                val label = when (p) {
-                    Priority.None -> "Any priority"
-                    Priority.High -> "High only"
-                    else -> "${p.label} and above"
-                }
-                MenuEntry.Item(label, checked = filter.minPriority == p) { viewModel.setMinPriority(p) }
-            },
-        )
+        SegmentedControl(StatusFilter.entries, state.filter.status, viewModel::setStatus, label = { it.label })
         Spacer(Modifier.weight(1f))
-        GroupByMenu(state, viewModel)
+        if (phone) ViewMenu(state, viewModel) else GroupByMenu(state, viewModel)
+    }
+}
+
+/** The tabs as a menu, for a phone: the same views, groups divided by rules. */
+@Composable
+private fun ViewMenu(state: TasksUiState, viewModel: TasksViewModel) {
+    MenuButton(
+        label = "View",
+        value = state.viewLabel,
+        highlighted = state.isFiltered,
+        entries = buildList {
+            state.tabs.forEachIndexed { i, group ->
+                if (i > 0) add(MenuEntry.Separator)
+                group.tabs.forEach { tab ->
+                    val label = if (tab.count > 0) "${tab.label}  ${tab.count}" else tab.label
+                    add(MenuEntry.Item(label, checked = state.filter.view == tab.view) { viewModel.setView(tab.view) })
+                }
+            }
+        },
+    )
+}
+
+/**
+ * The tasks by date, priority, course and tag as vertical tabs, each with its count of
+ * open tasks. Choosing one shows just those tasks; the list keeps its grouping.
+ */
+@Composable
+private fun TaskTabsRail(state: TasksUiState, viewModel: TasksViewModel, modifier: Modifier) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(start = Spacing.m, end = Spacing.s, top = Spacing.xl, bottom = Spacing.l)) {
+        state.tabs.forEach { group ->
+            group.title?.let { VerticalTabHeading(it) }
+            group.tabs.forEach { tab ->
+                VerticalTab(
+                    label = tab.label,
+                    selected = state.filter.view == tab.view,
+                    onClick = { viewModel.setView(tab.view) },
+                    detail = tab.count.takeIf { it > 0 }?.toString(),
+                    leading = (tab.view as? TaskView.OfCourse)?.let { view -> { CourseMark(view.courseId) } },
+                )
+            }
+        }
     }
 }
 
@@ -194,9 +216,8 @@ private fun GroupByMenu(state: TasksUiState, viewModel: TasksViewModel) {
 
 @Composable
 private fun EmptyTasks(state: TasksUiState, viewModel: TasksViewModel) {
-    val narrowed = state.filter.course != CourseFilter.Any || state.filter.minPriority != Priority.None
     when {
-        narrowed -> EmptyState("No tasks match these filters.") { Button("Clear filters", onClick = viewModel::clearFilters) }
+        state.isFiltered -> EmptyState("Nothing here under ${state.viewLabel}.") { Button("Show all tasks", onClick = viewModel::clearFilters) }
         state.filter.status == StatusFilter.Completed -> EmptyState("Nothing completed yet.")
         else -> EmptyState("No open tasks.")
     }
@@ -217,7 +238,7 @@ private fun WorkloadPane(state: TasksUiState, viewModel: TasksViewModel, modifie
                     .fillMaxWidth()
                     .heightIn(min = Dimension.rowHeight + Spacing.m)
                     .clickable(role = Role.Button) {
-                        viewModel.setCourseFilter(load.courseId?.let { CourseFilter.Only(it) } ?: CourseFilter.NoCourse)
+                        viewModel.setView(TaskView.OfCourse(load.courseId))
                     }
                     .padding(horizontal = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
@@ -288,6 +309,7 @@ private fun TaskList(
                             listFocused = listFocused,
                             interactions = interactions,
                             onFocusList = { focus.requestFocus() },
+                            completing = row.task.id in state.interaction.completing,
                             onOpenDetails = { interactions.select(row.task.id); onOpenDetails() },
                         )
                     }

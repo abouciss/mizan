@@ -4,7 +4,7 @@ import app.cash.turbine.test
 import app.daybook.data.LocalCourseRepository
 import app.daybook.data.AppDispatchers
 import app.daybook.designsystem.Async
-import app.daybook.domain.CourseFilter
+import app.daybook.domain.TaskView
 import app.daybook.domain.StatusFilter
 import app.daybook.domain.TaskSort
 import app.daybook.domain.repository.NewTask
@@ -78,7 +78,7 @@ class TasksViewModelTest {
         assertEquals(today, item.task.dueDate)
         assertEquals(course.id, item.task.courseId)
         // Rows show the course code where there is one.
-        assertEquals(listOf("17:00", "MATH-F112", "2h"), listOf(item.row.dueLabel, item.row.courseName, item.row.estimate))
+        assertEquals(listOf("due 17:00", "MATH-F112", "2h"), listOf(item.row.dueLabel, item.row.courseName, item.row.estimate))
         // The new task is selected, so the details pane shows it.
         assertEquals(item.task, vm.state.value.selectedTask)
     }
@@ -118,6 +118,7 @@ class TasksViewModelTest {
         val id = vm.state.value.items.single().task.id
 
         vm.interactions.toggleCompleted(id)
+        advanceTimeBy(TaskInteractions.COMPLETION_SETTLE_MS * 2 + 1) // the tick settles, then saves
         assertEquals(emptyList(), rows)
         assertEquals(true, vm.state.value.notice?.undoable)
         advanceTimeBy(TaskInteractions.NOTICE_DURATION_MS + 1)
@@ -158,30 +159,41 @@ class TasksViewModelTest {
         assertNull(vm.state.value.items.single().task.dueTime)
     }
 
-    @Test fun filtersByCourseAndPriority() = runTest {
+    @Test fun tabsShowOneCoursePriorityOrTag() = runTest {
         observe()
         courses.add("Linear Algebra", code = "MATH")
         val history = courses.add("History")
         vm.add("Problem set #math !!!")
         vm.add("Essay #history !")
-        vm.add("Groceries")
+        vm.add("Groceries #errands")
 
-        vm.setCourseFilter(CourseFilter.Only(history.id))
+        vm.setView(TaskView.OfCourse(history.id))
         assertEquals(listOf("Essay"), titles)
-        assertNull(vm.state.value.items.single().row.courseName) // implied by the filter
-        // Adding while filtered to a course files the task under it.
+        assertNull(vm.state.value.items.single().row.courseName) // implied by the tab
+        assertEquals("History", vm.state.value.viewLabel)
+        // Adding in a course's tab files the task under it.
         vm.add("Sources")
         assertEquals(listOf("Essay", "Sources"), titles.sorted())
 
-        vm.setCourseFilter(CourseFilter.NoCourse)
+        vm.setView(TaskView.OfCourse(null))
         assertEquals(listOf("Groceries"), titles)
 
-        vm.setCourseFilter(CourseFilter.Any)
-        vm.setMinPriority(Priority.Low)
-        assertEquals(listOf("Essay", "Problem set"), titles.sorted())
+        vm.setView(TaskView.OfPriority(Priority.High))
+        assertEquals(listOf("Problem set"), titles)
+        vm.add("Exam prep") // takes the tab's priority
+        assertEquals(listOf("Exam prep", "Problem set"), titles.sorted())
+
+        vm.setView(TaskView.OfTag("errands"))
+        assertEquals(listOf("Groceries"), titles)
+        vm.add("Post office") // and the tab's tag
+        assertEquals(listOf("Groceries", "Post office"), titles.sorted())
         assertTrue(vm.state.value.isFiltered)
+
+        val tabs = vm.state.value.tabs.associate { it.title to it.tabs.map { t -> t.label to t.count } }
+        assertEquals(listOf("All" to 6, "No date" to 6), tabs[null])
+        assertEquals(listOf("#errands" to 2), tabs["Tags"])
         vm.clearFilters()
-        assertEquals(4, titles.size)
+        assertEquals(6, titles.size)
     }
 
     @Test fun groupingByPriorityAndCourse() = runTest {
@@ -233,10 +245,10 @@ class TasksViewModelTest {
         val header = rows.first() as TaskListRow.Header
         assertEquals("Overdue", header.title)
         assertTrue(header.emphasis)
-        assertEquals("Today 11:00", vm.state.value.items.single().row.dueLabel)
+        assertEquals("overdue since 11:00", vm.state.value.items.single().row.dueLabel)
 
         minutes.value = LocalDateTime(LocalDate(2026, 12, 13), LocalTime(0, 0))
-        assertEquals("Yesterday 11:00", vm.state.value.items.single().row.dueLabel)
+        assertEquals("overdue by 1 day", vm.state.value.items.single().row.dueLabel)
     }
 
     @Test fun headerAndWorkloadSumUpTheOpenTasksInTheList() = runTest {

@@ -44,6 +44,8 @@ import app.daybook.designsystem.TextField
 import app.daybook.domain.describe
 import app.daybook.domain.formatDate
 import app.daybook.domain.formatDuration
+import app.daybook.domain.formatTags
+import app.daybook.domain.parseTags
 import app.daybook.domain.formatEditableDue
 import app.daybook.domain.formatTimestamp
 import app.daybook.domain.model.Course
@@ -149,6 +151,16 @@ fun TaskDetails(
                 // Align the value with the text fields above, not the button's padding.
                 modifier = Modifier.offset(x = -Spacing.s),
             )
+        }
+        Field("Tags") {
+            CommitField(
+                key = task.id to task.tags,
+                initial = formatTags(task.tags),
+                placeholder = "None — e.g. #reading #errands",
+                onDone = onDone,
+            ) { text ->
+                interactions.update(task.copy(tags = parseTags(text))); true
+            }
         }
         Field("Estimate") {
             CommitField(

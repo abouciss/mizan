@@ -7,7 +7,9 @@ import app.daybook.domain.formatDateTime
 import androidx.lifecycle.viewModelScope
 import app.daybook.designsystem.Async
 import app.daybook.designsystem.valueOrNull
-import app.daybook.domain.CourseFilter
+import app.daybook.domain.TaskTabGroup
+import app.daybook.domain.TaskView
+import app.daybook.domain.taskTabs
 import app.daybook.domain.StatusFilter
 import app.daybook.domain.TaskFilter
 import app.daybook.domain.TaskSection
@@ -80,6 +82,8 @@ data class TasksUiState(
     val courseNames: Map<String, String>,
     val interaction: ListInteractionState,
     val detailsOpen: Boolean,
+    /** The vertical tabs, with open-task counts. */
+    val tabs: List<TaskTabGroup> = emptyList(),
 ) {
     val today: LocalDate get() = now.date
     val items: List<TaskListRow.Item>
@@ -124,7 +128,11 @@ data class TasksUiState(
 
     /** The selected task, shown in the details pane. */
     val selectedTask: Task? get() = items.firstOrNull { it.task.id == selectedId }?.task
-    val isFiltered: Boolean get() = filter != TaskFilter()
+    val isFiltered: Boolean get() = filter.view != TaskView.All
+
+    /** The open tab's name: "Today", "#errands", "Linear Algebra". */
+    val viewLabel: String
+        get() = tabs.flatMap { it.tabs }.firstOrNull { it.view == filter.view }?.label ?: "All"
 }
 
 /**
@@ -181,7 +189,16 @@ class TasksViewModel(
         Settings(f, s, c.filterNot { it.archived }, c.associate { it.id to it.name }, d)
     }
 
-    val state: StateFlow<TasksUiState> = combine(rows, interactions.state, now, settings) { rows, interaction, now, settings ->
+    private val tabs: Flow<List<TaskTabGroup>> = combine(
+        repository.observeOpen().catch { emit(emptyList()) },
+        allCourses,
+        now,
+        filter,
+    ) { open, courses, now, filter ->
+        taskTabs(open, courses.filterNot { it.archived }.map { it.id to it.name }, now, filter.view)
+    }.distinctUntilChanged()
+
+    val state: StateFlow<TasksUiState> = combine(rows, interactions.state, now, settings, tabs) { rows, interaction, now, settings, tabs ->
         val ids = rows.valueOrNull?.mapNotNull { (it as? TaskListRow.Item)?.task?.id }?.toSet()
         TasksUiState(
             now = now,
@@ -196,6 +213,7 @@ class TasksViewModel(
                 editingId = interaction.editingId?.takeIf { ids == null || it in ids },
             ),
             detailsOpen = settings.detailsOpen,
+            tabs = tabs,
         )
     }.stateIn(
         viewModelScope,
@@ -204,24 +222,29 @@ class TasksViewModel(
     )
 
     /**
-     * Adds a task from quick-add text. While the list is filtered to one course, a new
-     * task without a #course joins it, so it doesn't vanish as it is added.
-     * Returns false if there was nothing to add.
+     * Adds a task from quick-add text. A task added in a tab takes what the tab is about
+     * unless the text says otherwise (its course, tag, priority, or today as its date), so it
+     * doesn't vanish as it is added. Returns false if there was nothing to add.
      */
     fun add(input: String): Boolean {
         val draft = parseDraft(input, now.value.date, activeCourses) ?: return false
-        val course = (filter.value.course as? CourseFilter.Only)?.courseId
+        val view = filter.value.view
+        val newTask = draft.toNewTask(
+            defaultDue = now.value.date.takeIf { view == TaskView.Today },
+            defaultCourseId = (view as? TaskView.OfCourse)?.courseId,
+            defaultPriority = (view as? TaskView.OfPriority)?.priority ?: Priority.None,
+            extraTags = listOfNotNull((view as? TaskView.OfTag)?.tag),
+        )
         interactions.launchReporting("Couldn't add the task.") {
-            val task = repository.add(draft.toNewTask(defaultCourseId = course))
+            val task = repository.add(newTask)
             interactions.select(task.id)
         }
         return true
     }
 
     fun setStatus(status: StatusFilter) = filter.update { it.copy(status = status) }
-    fun setCourseFilter(course: CourseFilter) = filter.update { it.copy(course = course) }
-    fun setMinPriority(priority: Priority) = filter.update { it.copy(minPriority = priority) }
-    fun clearFilters() = filter.update { TaskFilter() }
+    fun setView(view: TaskView) = filter.update { it.copy(view = view) }
+    fun clearFilters() = filter.update { it.copy(view = TaskView.All) }
     fun setSort(value: TaskSort) = sort.update { value }
     fun toggleDetails() = detailsOpen.update { !it }
     fun openDetails() = detailsOpen.update { true }
@@ -251,7 +274,7 @@ internal fun buildTaskRows(
     completedLimitReached: Boolean = false,
 ): List<TaskListRow> = buildList {
     // The course is implied when the list is grouped or filtered by it.
-    val showCourse = sort != TaskSort.Course && filter.course !is CourseFilter.Only
+    val showCourse = sort != TaskSort.Course && !(filter.view is TaskView.OfCourse)
     for (section in sections) {
         val courseId = section.key.removePrefix("course:").takeIf { section.key.startsWith("course:") && it != "none" }
         add(TaskListRow.Header(section.key, section.title, section.tasks.size, section.emphasis, courseId))

@@ -4,6 +4,12 @@ import app.daybook.domain.EndOfDay
 import app.daybook.domain.describe
 import app.daybook.domain.formatDateTime
 import app.daybook.domain.formatDue
+import app.daybook.domain.formatDueRelative
+import app.daybook.domain.GradePoint
+import app.daybook.domain.GradeSummary
+import app.daybook.domain.gradeEvolution
+import app.daybook.domain.summarizeGrades
+import app.daybook.domain.model.Grade
 import app.daybook.domain.formatWeekday
 import app.daybook.domain.formatTimeRange
 import app.daybook.domain.model.Assignment
@@ -68,7 +74,14 @@ data class CourseDetail(
     /** Open tasks filed under the course, soonest first. */
     val tasks: List<Task>,
     val study: StudyWeeks,
-)
+    /** Grades, oldest first. */
+    val grades: List<Grade> = emptyList(),
+) {
+    val upcoming: List<Coursework> get() = coursework.filterNot { it.done }
+    val finished: List<Coursework> get() = coursework.filter { it.done }
+    val gradeSummary: GradeSummary get() = summarizeGrades(grades)
+    val gradeHistory: List<GradePoint> get() = gradeEvolution(grades)
+}
 
 /** How many weeks of study history the course page shows. */
 const val StudyWeeksShown = 8
@@ -89,6 +102,7 @@ fun buildCourseDetail(
     sessions: List<StudySession>,
     totals: List<StudyTotal>,
     now: LocalDateTime,
+    grades: List<Grade> = emptyList(),
 ): CourseDetail {
     val today = now.date
     val meetings = events
@@ -116,7 +130,7 @@ fun buildCourseDetail(
             key = "assignment:${a.id}",
             title = a.title,
             isExam = false,
-            due = formatDue(a.dueDate, a.dueTime, today).orEmpty(),
+            due = (if (a.isSubmitted) formatDue(a.dueDate, a.dueTime, today) else formatDueRelative(a.dueDate, a.dueTime, now)).orEmpty(),
             overdue = !a.isSubmitted && LocalDateTime(a.dueDate, a.dueTime ?: EndOfDay) < now,
             done = a.isSubmitted,
             estimateMinutes = a.estimateMinutes,
@@ -148,6 +162,7 @@ fun buildCourseDetail(
         coursework = open.sortedBy { dueOf[it.key] } + done.sortedByDescending { dueOf[it.key] },
         tasks = openTasks.filter { it.courseId == course.id }.sortedWith(compareBy(nullsLast()) { it.dueDate }),
         study = studyWeeks(sessions, today),
+        grades = grades,
     )
 }
 

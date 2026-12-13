@@ -23,7 +23,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import app.daybook.feature.tasks.TaskInteractions
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -126,6 +128,7 @@ class CalendarViewModelTest {
         // Completing the task keeps it on its day, ticked.
         val task = deadlines[1].deadline as Deadline.OfTask
         vm.toggleTask(task.id)
+        advanceTimeBy(TaskInteractions.COMPLETION_SETTLE_MS * 2 + 1) // the tick settles, then saves
         assertTrue(day(monday).deadlines.single { it.deadline.id == task.id }.deadline.isDone)
 
         vm.select(assignmentKey(deadlines[0].deadline.id))

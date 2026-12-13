@@ -103,20 +103,45 @@ class TaskQueryTest {
         assertEquals(6, all.sumOf { it.tasks.size })
     }
 
-    @Test fun courseFilterMatchesOneCourseOrNone() {
-        assertEquals(listOf("algebra-high", "algebra-low"), arrange(TaskFilter(course = CourseFilter.Only("alg"))).flatMap { it.tasks }.map { it.id })
-        assertEquals(listOf("personal"), arrange(TaskFilter(course = CourseFilter.NoCourse)).flatMap { it.tasks }.map { it.id })
+    private fun ids(view: TaskView, status: StatusFilter = StatusFilter.Open) =
+        arrange(TaskFilter(status, view)).flatMap { it.tasks }.map { it.id }
+
+    @Test fun courseViewsMatchOneCourseOrNone() {
+        assertEquals(listOf("algebra-high", "algebra-low"), ids(TaskView.OfCourse("alg")))
+        assertEquals(listOf("personal"), ids(TaskView.OfCourse(null)))
     }
 
-    @Test fun priorityFilterKeepsThatLevelAndAbove() {
-        val ids = arrange(TaskFilter(minPriority = Priority.Medium)).flatMap { it.tasks }.map { it.id }
-        assertEquals(listOf("history-medium", "algebra-high"), ids)
+    @Test fun priorityViewsMatchExactlyThatLevel() {
+        assertEquals(listOf("history-medium"), ids(TaskView.OfPriority(Priority.Medium)))
+        assertEquals(listOf("personal"), ids(TaskView.OfPriority(Priority.None)))
     }
 
-    @Test fun filtersCombine() {
-        val filter = TaskFilter(status = StatusFilter.All, course = CourseFilter.Only("alg"), minPriority = Priority.None)
-        assertEquals(listOf(listOf("algebra-high"), listOf("algebra-low"), listOf("done-algebra")), arrange(filter).ids)
-        assertEquals(emptyList(), arrange(TaskFilter(course = CourseFilter.Only("his"), minPriority = Priority.High)))
+    @Test fun dateViews() {
+        assertEquals(listOf("history-medium", "algebra-high"), ids(TaskView.Today)) // overdue counts as today's
+        assertEquals(listOf("algebra-low"), ids(TaskView.Upcoming))
+        assertEquals(listOf("personal"), ids(TaskView.NoDate))
+    }
+
+    @Test fun tagViews() {
+        val tagged = mixed + task("errand", null).copy(tags = listOf("errands", "home"))
+        assertEquals(listOf("errand"), arrangeTasks(tagged, TaskFilter(view = TaskView.OfTag("home")), TaskSort.Deadline, now, names).flatMap { it.tasks }.map { it.id })
+    }
+
+    @Test fun statusAndViewCombine() {
+        assertEquals(listOf(listOf("algebra-high"), listOf("algebra-low"), listOf("done-algebra")), arrange(TaskFilter(StatusFilter.All, TaskView.OfCourse("alg"))).ids)
+        assertEquals(emptyList(), arrange(TaskFilter(view = TaskView.OfTag("nothing"))))
+    }
+
+    @Test fun tabsCountOpenTasksAndHideEmptyOnesUnlessSelected() {
+        val open = mixed.filterNot { it.isCompleted } + task("errand", null).copy(tags = listOf("errands"))
+        val courses = listOf("his" to "History", "alg" to "Linear Algebra", "bio" to "Biology")
+        val groups = taskTabs(open, courses, now, selected = TaskView.OfCourse("bio"))
+        assertEquals(listOf(null, "Priority", "Courses", "Tags"), groups.map { it.title })
+        assertEquals(listOf("All" to 5, "Today" to 2, "Upcoming" to 1, "No date" to 2), groups[0].tabs.map { it.label to it.count })
+        assertEquals(listOf("High", "Medium", "Low", "No priority"), groups[1].tabs.map { it.label })
+        // Biology has no tasks but is the open tab; "No course" has two.
+        assertEquals(listOf("History" to 1, "Linear Algebra" to 2, "Biology" to 0, "No course" to 2), groups[2].tabs.map { it.label to it.count })
+        assertEquals(listOf("#errands" to 1), groups[3].tabs.map { it.label to it.count })
     }
 
     // Sorting

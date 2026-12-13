@@ -1,5 +1,7 @@
 package app.daybook.di
 
+import app.daybook.domain.repository.SettingsRepository
+import app.daybook.feature.settings.InsightsViewModel
 import app.daybook.data.dataModules
 import app.daybook.domain.DayTicker
 import app.daybook.feature.calendar.CalendarViewModel
@@ -33,7 +35,7 @@ val presentationModule = module {
     viewModel { get<DayTicker>().let { ticker -> TasksViewModel(get(), get(), ticker.minutes, ticker.now()) } }
     viewModel {
         val ticker = get<DayTicker>()
-        TodayViewModel(get(), get(), get(), get(), ticker.minutes, ticker.now(), get<StudyPlanSource>().content, ticker::startOf)
+        TodayViewModel(get(), get(), get(), get(), ticker.minutes, ticker.now(), get<StudyPlanSource>().content, get<SettingsRepository>().displayName, ticker::startOf)
     }
     viewModel {
         val ticker = get<DayTicker>()
@@ -45,10 +47,14 @@ val presentationModule = module {
     }
     viewModel {
         val ticker = get<DayTicker>()
-        CoursesViewModel(get(), get(), get(), get(), get(), ticker.minutes, ticker.now())
+        CoursesViewModel(get(), get(), get(), get(), get(), get(), ticker.minutes, ticker.now())
     }
     viewModelOf(::QuickAddViewModel)
     viewModelOf(::SettingsViewModel)
+    viewModel {
+        val ticker = get<DayTicker>()
+        InsightsViewModel(get(), get(), get(), ticker.minutes, ticker::startOf, ticker::dateOf)
+    }
     viewModelOf(::SyncSettingsViewModel)
 }
 

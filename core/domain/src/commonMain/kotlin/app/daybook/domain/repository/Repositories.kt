@@ -5,6 +5,7 @@ import app.daybook.domain.model.CalendarEvent
 import app.daybook.domain.model.Course
 import app.daybook.domain.model.EventKind
 import app.daybook.domain.model.EventOccurrence
+import app.daybook.domain.model.Grade
 import app.daybook.domain.model.Priority
 import app.daybook.domain.model.RecurrenceRule
 import app.daybook.domain.model.StudySession
@@ -44,6 +45,7 @@ data class NewTask(
     val courseId: String? = null,
     val estimateMinutes: Int? = null,
     val recurrence: RecurrenceRule? = null,
+    val tags: List<String> = emptyList(),
 )
 
 /**
@@ -214,6 +216,25 @@ data class StudyFor(
     val examDate: LocalDate? = null,
 )
 
+/** What a grade is made of, as entered; validated by the repository. */
+data class GradeInput(
+    val title: String,
+    val score: Double,
+    val outOf: Double,
+    val weight: Double,
+    val classAverage: Double?,
+    val date: LocalDate,
+)
+
+interface GradeRepository {
+    /** A course's grades, oldest first. */
+    fun observeForCourse(courseId: String): Flow<List<Grade>>
+    suspend fun add(courseId: String, input: GradeInput): Grade
+    suspend fun update(id: String, input: GradeInput)
+    suspend fun delete(id: String): Grade?
+    suspend fun restore(grade: Grade)
+}
+
 interface StudySessionRepository {
     fun observeBetween(from: LocalDate, to: LocalDate): Flow<List<StudySession>>
     fun observeForCourse(courseId: String): Flow<List<StudySession>>
@@ -244,4 +265,8 @@ interface SettingsRepository {
 
     val studyPreferences: Flow<StudyPreferences>
     suspend fun setStudyPreferences(preferences: StudyPreferences)
+
+    /** What greetings call the user; empty when not set. */
+    val displayName: Flow<String>
+    suspend fun setDisplayName(name: String)
 }

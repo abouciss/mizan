@@ -25,6 +25,9 @@ class DayTicker(private val clock: Clock, private val timeZone: TimeZone) {
     /** When [date] began here; used to find things completed "today". */
     fun startOf(date: LocalDate): Instant = date.atStartOfDayIn(timeZone)
 
+    /** The local date at [instant]. */
+    fun dateOf(instant: Instant): LocalDate = instant.toLocalDateTime(timeZone).date
+
     /** The current minute, re-emitted when it changes. */
     val minutes: Flow<LocalDateTime> = flow {
         while (true) {

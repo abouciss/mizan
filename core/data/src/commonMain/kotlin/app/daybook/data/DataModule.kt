@@ -4,6 +4,7 @@ import app.daybook.data.db.DaybookDatabase
 import app.daybook.domain.repository.AssignmentRepository
 import app.daybook.domain.repository.CalendarRepository
 import app.daybook.domain.repository.CourseRepository
+import app.daybook.domain.repository.GradeRepository
 import app.daybook.domain.repository.SettingsRepository
 import app.daybook.data.sync.KtorSyncApi
 import app.daybook.data.sync.SyncApi
@@ -36,6 +37,7 @@ val dataModule = module {
 
     singleOf(::LocalTaskRepository) bind TaskRepository::class
     singleOf(::LocalCourseRepository) bind CourseRepository::class
+    singleOf(::LocalGradeRepository) bind GradeRepository::class
     singleOf(::LocalAssignmentRepository) bind AssignmentRepository::class
     singleOf(::LocalCalendarRepository) bind CalendarRepository::class
     singleOf(::LocalStudySessionRepository) bind StudySessionRepository::class

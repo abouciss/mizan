@@ -27,7 +27,12 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawWithContent
+import app.daybook.designsystem.Motion
 import androidx.compose.ui.unit.dp
 import app.daybook.designsystem.AppShortcuts
 import app.daybook.designsystem.Checkbox
@@ -94,10 +99,12 @@ fun TaskRow(
     interactions: TaskInteractions,
     onFocusList: () -> Unit,
     onOpenDetails: (() -> Unit)? = null,
+    /** Just ticked: shown done while the completion settles (see [ListInteractionState.completing]). */
+    completing: Boolean = false,
 ) {
     val colors = Daybook.colors
     val task = row.task
-    val done = task.isCompleted
+    val done = task.isCompleted || completing
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     val quiet = colors.textTertiary
 
@@ -107,8 +114,9 @@ fun TaskRow(
         onClick = { interactions.select(task.id); onFocusList() },
         onDoubleClick = { if (onOpenDetails != null) onOpenDetails() else interactions.startEdit(task.id) },
         onContextMenu = { position -> interactions.select(task.id); menuAt = position },
-        leading = { Checkbox(done, onCheckedChange = { interactions.toggleCompleted(task.id) }) },
+        leading = { Checkbox(done, onCheckedChange = { if (!completing) interactions.toggleCompleted(task.id) }) },
         trailing = {
+            row.tags?.let { Text(it, style = Daybook.type.caption, color = quiet) }
             row.courseName?.let { CourseLabel(task.courseId, it) }
             row.subtasks?.let { Text(it, style = Daybook.type.numeric, color = quiet) }
             row.estimate?.let { Text(it, style = Daybook.type.numeric, color = quiet) }
@@ -127,10 +135,20 @@ fun TaskRow(
             }
         },
     ) {
+        // Done work is struck through; ticking draws the line across as the ink fades.
+        val strike by animateFloatAsState(if (done) 1f else 0f, if (completing) tween(Motion.settle) else snap())
+        val ink by animateColorAsState(if (done) quiet else colors.textPrimary, if (completing) tween(Motion.settle) else snap())
         Text(
             task.title,
-            style = if (done) Daybook.type.body.copy(textDecoration = TextDecoration.LineThrough) else Daybook.type.body,
-            color = if (done) quiet else colors.textPrimary,
+            modifier = Modifier.drawWithContent {
+                drawContent()
+                if (strike > 0f) {
+                    val y = size.height / 2 + 1.dp.toPx()
+                    drawLine(ink, Offset(0f, y), Offset(size.width * strike, y), strokeWidth = 1.dp.toPx())
+                }
+            },
+            style = Daybook.type.body,
+            color = ink,
         )
     }
 

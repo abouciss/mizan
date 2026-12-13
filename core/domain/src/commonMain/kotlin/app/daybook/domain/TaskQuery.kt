@@ -56,17 +56,28 @@ fun groupOpenTasks(tasks: List<Task>, now: LocalDateTime): List<Pair<TaskGroup, 
 
 enum class StatusFilter(val label: String) { Open("Open"), Completed("Completed"), All("All") }
 
-sealed interface CourseFilter {
-    data object Any : CourseFilter
-    data object NoCourse : CourseFilter
-    data class Only(val courseId: String) : CourseFilter
+/**
+ * Which slice of the tasks is shown: one of the Tasks screen's vertical tabs. Every task
+ * is in [All]; the others each pick out the tasks with one date group, priority, course
+ * or tag.
+ */
+sealed interface TaskView {
+    data object All : TaskView
+    /** Due today, or overdue. */
+    data object Today : TaskView
+    /** Due after today. */
+    data object Upcoming : TaskView
+    data object NoDate : TaskView
+    /** Exactly this priority; [Priority.None] is "No priority". */
+    data class OfPriority(val priority: Priority) : TaskView
+    /** [courseId] null: tasks without a course. */
+    data class OfCourse(val courseId: String?) : TaskView
+    data class OfTag(val tag: String) : TaskView
 }
 
 data class TaskFilter(
     val status: StatusFilter = StatusFilter.Open,
-    val course: CourseFilter = CourseFilter.Any,
-    /** Shows tasks at this priority or higher; None shows every task. */
-    val minPriority: Priority = Priority.None,
+    val view: TaskView = TaskView.All,
 )
 
 enum class TaskSort(val label: String) { Deadline("Deadline"), Priority("Priority"), Course("Course") }
@@ -74,18 +85,60 @@ enum class TaskSort(val label: String) { Deadline("Deadline"), Priority("Priorit
 /** A titled run of tasks. [key] is stable across recompositions and data changes. */
 data class TaskSection(val key: String, val title: String, val tasks: List<Task>, val emphasis: Boolean = false)
 
-fun Task.matches(filter: TaskFilter): Boolean {
+/** Whether the task is in [view] at [now]. Date views read completed tasks by their deadline alone. */
+fun Task.isIn(view: TaskView, now: LocalDateTime): Boolean = when (view) {
+    TaskView.All -> true
+    TaskView.Today -> dueDate != null && (dueDate <= now.date || isOverdueAt(now))
+    TaskView.Upcoming -> dueDate != null && dueDate > now.date
+    TaskView.NoDate -> dueDate == null
+    is TaskView.OfPriority -> priority == view.priority
+    is TaskView.OfCourse -> courseId == view.courseId
+    is TaskView.OfTag -> view.tag in tags
+}
+
+fun Task.matches(filter: TaskFilter, now: LocalDateTime): Boolean {
     val statusOk = when (filter.status) {
         StatusFilter.Open -> !isCompleted
         StatusFilter.Completed -> isCompleted
         StatusFilter.All -> true
     }
-    val courseOk = when (val c = filter.course) {
-        CourseFilter.Any -> true
-        CourseFilter.NoCourse -> courseId == null
-        is CourseFilter.Only -> courseId == c.courseId
-    }
-    return statusOk && courseOk && priority.level >= filter.minPriority.level
+    return statusOk && isIn(filter.view, now)
+}
+
+/** A vertical tab: a view and how many open tasks it holds. */
+data class TaskTab(val view: TaskView, val label: String, val count: Int)
+
+/** A titled run of tabs: "Priority", "Courses", "Tags". The first group has no title. */
+data class TaskTabGroup(val title: String?, val tabs: List<TaskTab>)
+
+/**
+ * The Tasks screen's tabs over [open] tasks: All and the date views, then each priority,
+ * course and tag that has open tasks, with their counts. [selected] is kept even when
+ * empty, so the tab you are on never disappears under you.
+ *
+ * @param courses active courses, by name; archived courses' tasks count under All only
+ */
+fun taskTabs(open: List<Task>, courses: List<Pair<String, String>>, now: LocalDateTime, selected: TaskView): List<TaskTabGroup> {
+    fun tab(view: TaskView, label: String) = TaskTab(view, label, open.count { it.isIn(view, now) })
+    fun List<TaskTab>.shown() = filter { it.count > 0 || it.view == selected }
+    val dates = listOf(
+        tab(TaskView.All, "All"),
+        tab(TaskView.Today, "Today"),
+        tab(TaskView.Upcoming, "Upcoming"),
+        tab(TaskView.NoDate, "No date"),
+    ).filter { it.view == TaskView.All || it.count > 0 || it.view == selected }
+    val priorities = Priority.entries.sortedByDescending { it.level }
+        .map { tab(TaskView.OfPriority(it), if (it == Priority.None) "No priority" else it.label) }
+        .shown()
+    val courseTabs = (courses.map { (id, name) -> tab(TaskView.OfCourse(id), name) } + tab(TaskView.OfCourse(null), "No course")).shown()
+    val tags = (open.flatMap { it.tags } + listOfNotNull((selected as? TaskView.OfTag)?.tag)).distinct().sorted()
+        .map { tab(TaskView.OfTag(it), "#$it") }
+    return listOf(
+        TaskTabGroup(null, dates),
+        TaskTabGroup("Priority", priorities),
+        TaskTabGroup("Courses", courseTabs),
+        TaskTabGroup("Tags", tags),
+    ).filter { it.tabs.isNotEmpty() }
 }
 
 /**
@@ -106,7 +159,7 @@ fun arrangeTasks(
     now: LocalDateTime,
     courseNames: Map<String, String>,
 ): List<TaskSection> {
-    val matching = tasks.filter { it.matches(filter) }
+    val matching = tasks.filter { it.matches(filter, now) }
     val (completed, open) = matching.partition { it.isCompleted }
 
     val openSections = when (sort) {

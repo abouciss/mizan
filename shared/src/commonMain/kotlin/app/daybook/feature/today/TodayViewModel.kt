@@ -48,6 +48,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import app.daybook.domain.describeDayLeft
+import app.daybook.domain.greetingFor
+import app.daybook.domain.leftAt
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.plus
 import kotlin.time.Instant
@@ -105,6 +108,10 @@ data class TodayUiState(
     val interaction: ListInteractionState,
     /** The day's timeline and summary; null until the day's records are read. */
     val agenda: DayAgenda? = null,
+    /** "Good evening, Sam". */
+    val greeting: String = "",
+    /** "You have 3 things left today, 1 of them overdue. Next: …"; null until the day is read. */
+    val dayLeft: String? = null,
 ) {
     val today: LocalDate get() = now.date
     val selectableIds: List<String>
@@ -132,8 +139,12 @@ class TodayViewModel(
     initialNow: LocalDateTime,
     /** The shared study plan, for today's study sessions; none in tests that don't need it. */
     studyPlan: Flow<Async<PlanContent>> = flowOf(Async.Loading),
+    /** What greetings call the user; empty for none. */
+    displayName: Flow<String> = flowOf(""),
     private val startOfDay: (LocalDate) -> Instant,
 ) : ViewModel() {
+
+    private val name = displayName.catch { emit("") }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
     private val now = minutes.stateIn(viewModelScope, SharingStarted.Eagerly, initialNow)
     private val today = now.map { it.date }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, now.value.date)
@@ -182,7 +193,7 @@ class TodayViewModel(
     }.distinctUntilChanged()
 
     val state: StateFlow<TodayUiState> =
-        combine(inputs, now, overdueExpanded, interactions.state, todaysStudy) { inputs, now, expanded, interaction, study ->
+        combine(combine(inputs, name, ::Pair), now, overdueExpanded, interactions.state, todaysStudy) { (inputs, name), now, expanded, interaction, study ->
             val plan = inputs.valueOrNull?.let { (i, occurrences) ->
                 // Inputs are for today's date; the minute may already be past midnight.
                 if (now.date != today.value) null
@@ -199,6 +210,8 @@ class TodayViewModel(
                 rows = rows,
                 progress = plan?.first?.progress ?: DayProgress(0, 0),
                 agenda = plan?.first?.let { buildDayAgenda(it, study, now) },
+                greeting = greetingFor(now.time, name),
+                dayLeft = plan?.first?.let { describeDayLeft(it.leftAt(now)) },
                 interaction = interaction.copy(
                     selectedId = interaction.selectedId?.takeIf { ids == null || it in ids },
                     editingId = interaction.editingId?.takeIf { ids == null || it in ids },

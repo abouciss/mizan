@@ -92,7 +92,7 @@ private const val MinBlockMinutes = 30
 /**
  * Today from the first thing on it (08:00 at the latest) to the last (18:00 at the
  * earliest), to scale. Events are filled with their course's colour; planned study is
- * outlined in it, since it is a suggestion rather than an appointment. Deadlines are
+ * outlined in it over a lighter, translucent wash, since it is a suggestion rather than an appointment. Deadlines are
  * marks on the line at their time, and the current time is drawn across it in the accent.
  */
 @Composable
@@ -168,7 +168,9 @@ private fun TimelineBlock(item: AgendaItem, height: Dp, modifier: Modifier) {
         modifier
             .alpha(if (item.past) 0.55f else 1f)
             .then(
-                if (study) Modifier.background(colors.panel, shape).border(Stroke.hairline, tone.copy(alpha = 0.7f), shape)
+                // Planned study: a translucent wash of the course's colour inside its outline,
+                // lighter than a class's fill since it is a suggestion, not an appointment.
+                if (study) Modifier.background(tone.copy(alpha = if (colors.isDark) 0.22f else 0.16f), shape).border(Stroke.hairline, tone.copy(alpha = 0.7f), shape)
                 else Modifier.background(course?.asFill(colors.isDark) ?: colors.selected, shape),
             )
             .drawBehind {

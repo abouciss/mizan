@@ -35,7 +35,16 @@ class LocalSettingsRepository(database: DaybookDatabase, private val dispatchers
         queries.put(KEY_STUDY, encodeStudyPreferences(preferences))
     }
 
+    override val displayName: Flow<String> =
+        queries.selectValue(KEY_NAME).asFlow().mapToOneOrNull(dispatchers.io).map { it.orEmpty() }
+
+    override suspend fun setDisplayName(name: String): Unit = withContext(dispatchers.io) {
+        queries.put(KEY_NAME, name.trim().take(MAX_NAME))
+    }
+
     private companion object {
+        const val KEY_NAME = "display_name"
+        const val MAX_NAME = 40
         const val KEY_THEME = "theme"
         const val KEY_STUDY = "study_preferences"
     }

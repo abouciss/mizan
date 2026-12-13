@@ -34,6 +34,11 @@ data class ListInteractionState(
     val selectedId: String? = null,
     val editingId: String? = null,
     val notice: ActionNotice? = null,
+    /**
+     * Tasks just ticked, shown as done for a moment before the completion is saved and
+     * they leave the list: the tick is seen to land.
+     */
+    val completing: Set<String> = emptySet(),
 )
 
 /**
@@ -70,8 +75,21 @@ class TaskInteractions(
     fun toggleCompleted(id: String) {
         val task = findTask(id) ?: return
         val completing = !task.isCompleted
+        if (completing && id in _state.value.completing) return
         launchReporting("Couldn't update the task.") {
-            val next = repository.setCompleted(id, completing)
+            if (completing) {
+                _state.update { it.copy(completing = it.completing + id) }
+                delay(COMPLETION_SETTLE_MS)
+            }
+            val next = try {
+                repository.setCompleted(id, completing)
+            } finally {
+                // Released once the saved state has reached the list, so the row never flickers back.
+                if (completing) scope.launch {
+                    delay(COMPLETION_SETTLE_MS)
+                    _state.update { it.copy(completing = it.completing - id) }
+                }
+            }
             if (completing) {
                 showNotice(ActionNotice("Completed “${task.title}”" + nextSuffix(next)) { repository.setCompleted(id, false) })
             }
@@ -224,5 +242,6 @@ class TaskInteractions(
 
     companion object {
         const val NOTICE_DURATION_MS = 6_000L
+        const val COMPLETION_SETTLE_MS = 420L
     }
 }

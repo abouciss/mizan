@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,9 @@ import app.daybook.designsystem.VerticalHairline
 import app.daybook.designsystem.courseColor
 import app.daybook.designsystem.valueOrNull
 import app.daybook.domain.formatDue
+import app.daybook.domain.formatDueRelative
+import app.daybook.domain.isOverdueAt
+import kotlinx.datetime.LocalDateTime
 import app.daybook.domain.formatDuration
 import app.daybook.domain.isoWeekNumber
 import app.daybook.domain.model.Course
@@ -77,13 +81,30 @@ fun CoursesScreen(viewModel: CoursesViewModel = koinViewModel()) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // A narrow window gives the course page most of the room.
         val compact = maxWidth < CompactWidth
+        // A phone shows one at a time: the list, then the course you open, with a way back.
+        val phone = maxWidth < Dimension.phoneMaxWidth
+        var pageOpen by rememberSaveable { mutableStateOf(false) }
+        val open = { id: String -> viewModel.select(id); pageOpen = true }
+        if (phone) {
+            val detail = state.detail
+            when {
+                state.courses.valueOrNull?.isEmpty() == true -> FirstCourseCard(viewModel)
+                pageOpen && detail != null -> Column(Modifier.fillMaxSize()) {
+                    Button("‹ Courses", onClick = { pageOpen = false }, modifier = Modifier.padding(start = Spacing.s, top = Spacing.xs))
+                    AsyncContent(detail, onRetry = viewModel::retry, modifier = Modifier.weight(1f)) { CoursePage(it, state.now, compact = true, viewModel) }
+                }
+                else -> CourseList(state, viewModel, Modifier.fillMaxSize(), onOpen = open, onAdded = { pageOpen = true })
+            }
+            ActionNoticeHost(state.notice, viewModel.interactions)
+            return@BoxWithConstraints
+        }
         Row(Modifier.fillMaxSize()) {
-            CourseList(state, viewModel, Modifier.width(if (compact) CompactListWidth else ListWidth).fillMaxHeight())
+            CourseList(state, viewModel, Modifier.width(if (compact) CompactListWidth else ListWidth).fillMaxHeight(), onOpen = viewModel::select)
             VerticalHairline()
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 when (val detail = state.detail) {
                     null -> if (state.courses.valueOrNull?.isEmpty() == true) FirstCourseCard(viewModel)
-                    else -> AsyncContent(detail, onRetry = viewModel::retry, modifier = Modifier.fillMaxSize()) { CoursePage(it, state.now.date, compact, viewModel) }
+                    else -> AsyncContent(detail, onRetry = viewModel::retry, modifier = Modifier.fillMaxSize()) { CoursePage(it, state.now, compact, viewModel) }
                 }
             }
         }
@@ -92,15 +113,21 @@ fun CoursesScreen(viewModel: CoursesViewModel = koinViewModel()) {
 }
 
 @Composable
-private fun CourseList(state: CoursesUiState, viewModel: CoursesViewModel, modifier: Modifier) {
+private fun CourseList(
+    state: CoursesUiState,
+    viewModel: CoursesViewModel,
+    modifier: Modifier,
+    onOpen: (String) -> Unit,
+    onAdded: () -> Unit = {},
+) {
     var adding by remember { mutableStateOf(TextFieldValue("")) }
     Column(modifier.padding(horizontal = Spacing.s)) {
         Box(Modifier.padding(start = Spacing.s, end = Spacing.s)) { ScreenHeader("Courses", subtitle = countLabel(state)) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            state.active.forEach { CourseItem(it, state.selectedId == it.id) { viewModel.select(it.id) } }
+            state.active.forEach { CourseItem(it, state.selectedId == it.id, state.nextDue[it.id]) { onOpen(it.id) } }
             if (state.archived.isNotEmpty()) {
                 SectionHeader("Archived", inset = false, modifier = Modifier.padding(top = Spacing.m))
-                state.archived.forEach { CourseItem(it, state.selectedId == it.id) { viewModel.select(it.id) } }
+                state.archived.forEach { CourseItem(it, state.selectedId == it.id, null) { onOpen(it.id) } }
             }
         }
         Hairline()
@@ -110,7 +137,7 @@ private fun CourseList(state: CoursesUiState, viewModel: CoursesViewModel, modif
                 onValueChange = { adding = it },
                 placeholder = "Add a course…",
                 bare = true,
-                onSubmit = { if (viewModel.add(adding.text)) adding = TextFieldValue("") },
+                onSubmit = { if (viewModel.add(adding.text)) { adding = TextFieldValue(""); onAdded() } },
                 onCancel = { adding = TextFieldValue("") },
                 modifier = Modifier.weight(1f),
             )
@@ -126,7 +153,7 @@ private fun countLabel(state: CoursesUiState): String? {
 }
 
 @Composable
-private fun CourseItem(course: Course, selected: Boolean, onClick: () -> Unit) {
+private fun CourseItem(course: Course, selected: Boolean, nextDue: String?, onClick: () -> Unit) {
     val colors = Daybook.colors
     ListRow(
         selected = selected,
@@ -134,12 +161,19 @@ private fun CourseItem(course: Course, selected: Boolean, onClick: () -> Unit) {
         leading = { CourseMark(course.id) },
         trailing = { course.code?.let { Text(it, style = Daybook.type.caption, color = colors.textTertiary) } },
     ) {
-        Text(course.name, color = if (course.archived) colors.textSecondary else colors.textPrimary)
+        Column(Modifier.padding(vertical = Spacing.xxs)) {
+            Text(course.name, color = if (course.archived) colors.textSecondary else colors.textPrimary)
+            // The next thing due, so the list doubles as a look at what's coming.
+            nextDue?.let {
+                Text(it, style = Daybook.type.caption, color = if ("overdue" in it) colors.danger else colors.textTertiary)
+            }
+        }
     }
 }
 
 @Composable
-private fun CoursePage(detail: CourseDetail, today: LocalDate, compact: Boolean, viewModel: CoursesViewModel) {
+private fun CoursePage(detail: CourseDetail, now: LocalDateTime, compact: Boolean, viewModel: CoursesViewModel) {
+    val today = now.date
     val course = detail.course
     val colors = Daybook.colors
     Column(
@@ -147,7 +181,7 @@ private fun CoursePage(detail: CourseDetail, today: LocalDate, compact: Boolean,
             .widthIn(max = Dimension.contentMaxWidth)
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = Spacing.xl, end = Spacing.xl, bottom = Spacing.xxl),
+            .padding(start = if (compact) Spacing.l else Spacing.xl, end = if (compact) Spacing.l else Spacing.xl, bottom = Spacing.xxl),
     ) {
         // The page belongs to the Courses folio, whose number the list's header already shows.
         CompositionLocalProvider(LocalFolio provides null) { ScreenHeader(
@@ -172,18 +206,21 @@ private fun CoursePage(detail: CourseDetail, today: LocalDate, compact: Boolean,
             detail.next?.let { InfoRow("Next") { Text(it, color = colors.textSecondary) } }
         }
 
+        SectionHeader("Upcoming", detail = detail.upcoming.size.takeIf { it > 0 }?.toString(), inset = false, modifier = Modifier.padding(top = Spacing.l))
+        if (detail.upcoming.isEmpty()) {
+            Quiet(if (detail.coursework.isEmpty()) "No assignments or exams. Add them on the Calendar." else "Nothing due. Everything submitted.")
+        } else {
+            detail.upcoming.forEach { CourseworkRow(it, compact, viewModel) }
+        }
+
+        SectionHeader("Grades", detail = detail.grades.size.takeIf { it > 0 }?.toString(), inset = false, modifier = Modifier.padding(top = Spacing.l))
+        GradesBlock(detail, today, compact, viewModel)
+
         SectionHeader("Study logged", inset = false, modifier = Modifier.padding(top = Spacing.l))
         if (detail.study.isEmpty) {
             Quiet("Nothing logged in the last $StudyWeeksShown weeks. Log study from the Plan.")
         } else {
             StudyChart(detail.study, course.id, compact)
-        }
-
-        SectionHeader("Coursework", detail = detail.coursework.count { !it.done }.takeIf { it > 0 }?.toString(), inset = false, modifier = Modifier.padding(top = Spacing.l))
-        if (detail.coursework.isEmpty()) {
-            Quiet("No assignments or exams. Add them on the Calendar.")
-        } else {
-            detail.coursework.forEach { CourseworkRow(it, compact, viewModel) }
         }
 
         if (detail.tasks.isNotEmpty()) {
@@ -192,10 +229,15 @@ private fun CoursePage(detail: CourseDetail, today: LocalDate, compact: Boolean,
                 ListRow(
                     trailing = {
                         task.estimateMinutes?.let { Text(formatDuration(it), style = Daybook.type.numeric, color = colors.textTertiary) }
-                        task.dueDate?.let { Text(formatDue(it, task.dueTime, today).orEmpty(), style = Daybook.type.numeric, color = colors.textSecondary) }
+                        task.dueDate?.let { Text(formatDueRelative(it, task.dueTime, now).orEmpty(), style = Daybook.type.numeric, color = if (task.isOverdueAt(now)) colors.danger else colors.textSecondary) }
                     },
                 ) { Text(task.title) }
             }
+        }
+
+        if (detail.finished.isNotEmpty()) {
+            SectionHeader("Submitted", detail = detail.finished.size.toString(), inset = false, modifier = Modifier.padding(top = Spacing.l))
+            detail.finished.forEach { CourseworkRow(it, compact, viewModel) }
         }
 
         SectionHeader("Details", inset = false, modifier = Modifier.padding(top = Spacing.l))

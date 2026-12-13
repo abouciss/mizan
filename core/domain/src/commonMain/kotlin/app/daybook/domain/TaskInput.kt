@@ -12,6 +12,7 @@ import kotlinx.datetime.LocalTime
  * Reading tasks from typed text, so a whole task can be entered in one line:
  *
  *   "Problem set #algebra fri 17:00 !! ~2h"
+ *   "Return books #errands sat"
  *   "Water plants every mon, thu"
  */
 
@@ -24,6 +25,7 @@ data class TaskDraft(
     val estimateMinutes: Int? = null,
     val courseId: String? = null,
     val recurrence: RecurrenceRule? = null,
+    val tags: List<String> = emptyList(),
 )
 
 /** "!", "!!" and "!!!" as standalone words mark low, medium and high priority. */
@@ -40,7 +42,8 @@ private val connectors = setOf("due", "on", "by", "at")
  * Splits quick-add text into a task. Markers may appear anywhere unless noted:
  * - priority: a standalone `!`, `!!` or `!!!` (the last wins)
  * - estimate: `~45m`, `~1h30`
- * - course: `#code` or `#name`, resolved by [resolveCourse]; unknown tags stay in the title
+ * - course: `#code` or `#name`, resolved by [resolveCourse]
+ * - tags: any other `#word` (see [normalizeTag]); `#` followed by something else stays in the title
  * - repeat: `every …` (see [parseRecurrence]); `every` followed by anything else is text
  * - time: `14:00`, `9am`
  * - date: only at the end, optionally after "due", "on" or "by"
@@ -71,9 +74,14 @@ fun parseTaskDraft(
     }
 
     var courseId: String? = null
+    val tags = mutableListOf<String>()
     words = words.filterNot { word ->
-        val id = if (word.length > 1 && word.startsWith("#")) resolveCourse(word.drop(1)) else null
-        (id != null).also { if (it) courseId = id }
+        if (word.length < 2 || !word.startsWith("#")) return@filterNot false
+        val id = if (courseId == null) resolveCourse(word.drop(1)) else null
+        when {
+            id != null -> { courseId = id; true }
+            else -> normalizeTag(word)?.let { tags += it } != null
+        }
     }
 
     var recurrence: RecurrenceRule? = null
@@ -115,6 +123,7 @@ fun parseTaskDraft(
         estimateMinutes = estimate,
         courseId = courseId,
         recurrence = recurrence,
+        tags = normalizeTags(tags),
     )
 }
 

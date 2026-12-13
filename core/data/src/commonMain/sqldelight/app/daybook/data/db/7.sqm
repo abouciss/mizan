@@ -1,0 +1,17 @@
+-- Version 7 → 8: tags on tasks, and grades for courses.
+ALTER TABLE task ADD COLUMN tags TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE grade (
+    id TEXT NOT NULL PRIMARY KEY,
+    course_id TEXT NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    score REAL NOT NULL,
+    out_of REAL NOT NULL,
+    weight REAL NOT NULL,
+    class_average REAL,
+    date TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX grade_course ON grade(course_id, date);

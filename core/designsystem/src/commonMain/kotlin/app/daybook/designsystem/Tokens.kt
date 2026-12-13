@@ -196,6 +196,10 @@ object Dimension {
     val checkbox = 14.dp
     /** Height of the masthead register across the top. */
     val mastheadHeight = 52.dp
+    /** Below this window width the app takes its phone layout: index at the bottom, one pane at a time. */
+    val phoneMaxWidth = 600.dp
+    /** The phone's index bar along the bottom. */
+    val indexBarHeight = 54.dp
     val contentMaxWidth = 760.dp
     val floatingWidth = 520.dp
     val menuMinWidth = 200.dp
@@ -205,6 +209,8 @@ object Dimension {
 object Motion {
     const val fast = 100
     const val standard = 160
+    /** A completion landing: the tick drawn, the title struck through. */
+    const val settle = 260
 }
 
 /** Opacity for disabled controls. */

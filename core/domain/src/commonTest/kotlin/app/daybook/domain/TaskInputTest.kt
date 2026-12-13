@@ -53,11 +53,13 @@ class TaskInputTest {
         assertEquals(TaskDraft("Call home", today, dueTime = LocalTime(18, 30)), parse("Call home at 18:30"))
     }
 
-    @Test fun unknownOrAmbiguousCourseTagsStayInTheTitle() {
-        assertEquals("Read #unknown", parse("Read #unknown")?.title)
-        // "ph" could be Physics or Philosophy.
-        assertEquals(TaskDraft("Notes #ph"), parse("Notes #ph"))
-        assertEquals("phy", parse("Notes #phys")?.courseId)
+    @Test fun hashWordsThatAreNotCoursesAreTags() {
+        assertEquals(TaskDraft("Return books", tags = listOf("errands", "library")), parse("Return books #Errands #library"))
+        // "ph" could be Physics or Philosophy: not a course, so a tag.
+        assertEquals(TaskDraft("Notes", tags = listOf("ph")), parse("Notes #ph"))
+        assertEquals("phy" to listOf("exam"), parse("Notes #phys #exam")?.let { it.courseId to it.tags })
+        // Not a tag word: stays in the title.
+        assertEquals("Chapter #3", parse("Chapter #3")?.title)
     }
 
     @Test fun repeatPhrases() {

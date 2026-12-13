@@ -1,0 +1,33 @@
+-- A mark the user received in a course: score out of out_of, counting for weight
+-- percent of the final grade. class_average is on the same scale as score.
+CREATE TABLE grade (
+    id TEXT NOT NULL PRIMARY KEY,
+    course_id TEXT NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    score REAL NOT NULL,
+    out_of REAL NOT NULL,
+    weight REAL NOT NULL,
+    class_average REAL,
+    date TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX grade_course ON grade(course_id, date);
+
+selectForCourse:
+SELECT * FROM grade WHERE course_id = ? ORDER BY date, created_at, id;
+
+selectById:
+SELECT * FROM grade WHERE id = ?;
+
+insert:
+INSERT INTO grade VALUES ?;
+
+update:
+UPDATE grade SET title = :title, score = :score, out_of = :out_of, weight = :weight,
+    class_average = :class_average, date = :date, updated_at = :updated_at
+WHERE id = :id;
+
+delete:
+DELETE FROM grade WHERE id = ?;

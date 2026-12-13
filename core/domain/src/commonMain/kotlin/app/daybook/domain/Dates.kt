@@ -280,3 +280,33 @@ fun parseTimeRange(text: String): TimeRange? {
     val end = parseTime(match.groupValues[2]) ?: return null
     return if (end > start) TimeRange(start, end) else null
 }
+
+/**
+ * A deadline in words, as it reads at [now]: "due today", "due tomorrow 17:00", "due Thu",
+ * "due in 9 days", "due 3 Jan"; once passed, "overdue since 09:00", "overdue by 3 days",
+ * "overdue by 2 weeks". [dateImplied] (the section already names the day) leaves only the
+ * time: "due 17:00", or null without one.
+ */
+fun formatDueRelative(date: LocalDate, time: LocalTime?, now: LocalDateTime, dateImplied: Boolean = false): String? {
+    val at = time?.let { " " + formatTime(it) }.orEmpty()
+    if (isOverdue(date, time, now)) {
+        val late = date.daysUntil(now.date)
+        return when {
+            late == 0 -> "overdue since ${formatTime(time!!)}"
+            late == 1 -> "overdue by 1 day"
+            late < 14 -> "overdue by $late days"
+            late < 56 -> "overdue by ${late / 7} weeks"
+            else -> "overdue since ${formatDate(date, now.date)}"
+        }
+    }
+    if (dateImplied) return time?.let { "due " + formatTime(it) }
+    val days = now.date.daysUntil(date)
+    return when {
+        days == 0 -> if (time != null) "due$at" else "due today"
+        days == 1 -> "due tomorrow$at"
+        days in 2..6 -> "due ${date.dayOfWeek.short}$at"
+        days in 7..13 -> "due in $days days"
+        date.year == now.date.year -> "due ${date.day} ${date.month.short}"
+        else -> "due ${date.day} ${date.month.short} ${date.year}"
+    }
+}

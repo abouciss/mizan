@@ -50,9 +50,31 @@ data class Task(
     val recurrence: TaskRecurrence? = null,
     /** In display order. */
     val subtasks: List<Subtask> = emptyList(),
+    /** Lower-case words without "#", sorted and distinct (see [normalizeTags]). */
+    val tags: List<String> = emptyList(),
 ) {
     val isCompleted: Boolean get() = completedAt != null
     val subtasksDone: Int get() = subtasks.count { it.done }
+}
+
+/**
+ * A mark received in a course: [score] out of [outOf], counting for [weight] percent of
+ * the final grade. [classAverage], when known, is on the same scale as [score].
+ */
+data class Grade(
+    val id: String,
+    val courseId: String,
+    val title: String,
+    val score: Double,
+    val outOf: Double,
+    val weight: Double,
+    val classAverage: Double?,
+    val date: LocalDate,
+    val createdAt: Instant,
+) {
+    /** The score as a percentage. */
+    val percent: Double get() = score / outOf * 100
+    val classPercent: Double? get() = classAverage?.let { it / outOf * 100 }
 }
 
 /** A checklist item inside a task. Not a task itself: no date, priority or course. */

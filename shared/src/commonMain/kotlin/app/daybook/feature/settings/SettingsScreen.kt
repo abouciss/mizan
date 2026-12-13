@@ -1,9 +1,22 @@
 package app.daybook.feature.settings
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import app.daybook.designsystem.TextField
+import app.daybook.designsystem.VerticalHairline
+import app.daybook.designsystem.VerticalTab
+import app.daybook.designsystem.VerticalTabHeading
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -42,63 +55,123 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
-/** Appearance and storage: the theme, each course's colour, and where the data lives. */
+/** Appearance, profile and storage: the theme, the name greetings use, each course's colour, and where the data lives. */
 class SettingsViewModel(private val repository: SettingsRepository, courses: CourseRepository, storage: StorageInfo) : ViewModel() {
     val theme: StateFlow<ThemePreference> =
         repository.theme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemePreference.Dark)
+    val displayName: StateFlow<String?> = repository.displayName.map<String, String?> { it }
+        .catch { emit("") }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val courseColors: StateFlow<Map<String, Int>> = courses.observeAll()
         .map(::courseColorSlots)
         .catch { emit(emptyMap()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val databaseLocation: String = storage.databaseLocation
 
+    /** Which page of Settings is open; kept while the app runs. */
+    val page = MutableStateFlow(SettingsPage.General)
+
     fun setTheme(theme: ThemePreference) {
         viewModelScope.launch { repository.setTheme(theme) }
     }
+
+    fun setDisplayName(name: String) {
+        viewModelScope.launch { repository.setDisplayName(name) }
+    }
 }
+
+enum class SettingsPage(val label: String) { General("General"), Sync("Sync"), Keyboard("Keyboard"), Insights("Insights") }
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = koinViewModel(), syncViewModel: SyncSettingsViewModel = koinViewModel()) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
-    // The Box lets the column stop at the reading width; a screen's root is given the whole window.
-    Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier
-                .widthIn(max = Dimension.contentMaxWidth)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.xl),
-        ) {
-            ScreenHeader("Settings")
-            Hairline()
-
-            SectionHeader("Appearance", inset = false)
-            SettingRow("Theme") {
-                SegmentedControl(ThemePreference.entries, theme, viewModel::setTheme, label = { it.label })
-            }
-
-            SyncSection(syncViewModel, LabelColumn)
-
-            SectionHeader("Data", Modifier.padding(top = Spacing.l), inset = false)
-            SettingRow("Database") {
-                SelectionContainer {
-                    Text(viewModel.databaseLocation, style = Daybook.type.numeric, color = Daybook.colors.textSecondary, maxLines = 2)
+    val page by viewModel.page.collectAsStateWithLifecycle()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // On a phone the pages are a row of words above the page instead of tabs beside it.
+    val phone = maxWidth < Dimension.phoneMaxWidth
+    Row(Modifier.fillMaxSize()) {
+        if (!phone) {
+            // The pages of Settings as vertical tabs; Insights is a page of its own.
+            Column(Modifier.width(184.dp).fillMaxHeight().padding(start = Spacing.m, end = Spacing.s, top = Spacing.xl)) {
+                SettingsPage.entries.forEach { p ->
+                    if (p == SettingsPage.Insights) VerticalTabHeading("Your work")
+                    VerticalTab(p.label, selected = page == p, onClick = { viewModel.page.value = p })
                 }
             }
-            Text(
-                "Copy this file to back up everything.",
-                Modifier.padding(start = LabelColumn + Spacing.s, bottom = Spacing.s),
-                style = Daybook.type.caption,
-                color = Daybook.colors.textTertiary,
-                maxLines = 2,
-            )
-
-            SectionHeader("Keyboard", Modifier.padding(top = Spacing.l), inset = false)
-            AppShortcuts.reference.forEach { (action, keys) ->
-                SettingRow(action) { Text(keys, style = Daybook.type.numeric, color = Daybook.colors.textSecondary) }
+            VerticalHairline()
+        }
+        // The Box lets the column stop at the reading width; a screen's root is given the whole window.
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            Column(
+                Modifier
+                    .widthIn(max = Dimension.contentMaxWidth)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = if (phone) Spacing.l else Spacing.xl)
+                    .padding(bottom = Spacing.xl),
+            ) {
+                ScreenHeader(if (page == SettingsPage.General || phone) "Settings" else "Settings · ${page.label}")
+                if (phone) {
+                    SegmentedControl(SettingsPage.entries, page, { viewModel.page.value = it }, label = { it.label })
+                }
+                Hairline()
+                when (page) {
+                    SettingsPage.General -> GeneralPage(viewModel, theme)
+                    SettingsPage.Sync -> SyncSection(syncViewModel, LabelColumn)
+                    SettingsPage.Keyboard -> {
+                        SectionHeader("Keyboard", inset = false)
+                        AppShortcuts.reference.forEach { (action, keys) ->
+                            SettingRow(action) { Text(keys, style = Daybook.type.numeric, color = Daybook.colors.textSecondary) }
+                        }
+                    }
+                    SettingsPage.Insights -> InsightsPage()
+                }
             }
         }
     }
+    }
+}
+
+@Composable
+private fun GeneralPage(viewModel: SettingsViewModel, theme: ThemePreference) {
+    val stored by viewModel.displayName.collectAsStateWithLifecycle()
+    SectionHeader("You", inset = false)
+    SettingRow("Name") {
+        // Shown once the stored name has been read, so typing never races the load.
+        stored?.let { name ->
+            var value by remember(name) { mutableStateOf(TextFieldValue(name, TextRange(name.length))) }
+            var focused by remember { mutableStateOf(false) }
+            TextField(
+                value = value,
+                onValueChange = { value = it },
+                placeholder = "What Today greets you as",
+                onSubmit = { viewModel.setDisplayName(value.text) },
+                modifier = Modifier.width(280.dp).onFocusChanged {
+                    if (focused && !it.isFocused) viewModel.setDisplayName(value.text)
+                    focused = it.isFocused
+                },
+            )
+        }
+    }
+
+    SectionHeader("Appearance", Modifier.padding(top = Spacing.l), inset = false)
+    SettingRow("Theme") {
+        SegmentedControl(ThemePreference.entries, theme, viewModel::setTheme, label = { it.label })
+    }
+
+    SectionHeader("Data", Modifier.padding(top = Spacing.l), inset = false)
+    SettingRow("Database") {
+        SelectionContainer {
+            Text(viewModel.databaseLocation, style = Daybook.type.numeric, color = Daybook.colors.textSecondary, maxLines = 2)
+        }
+    }
+    Text(
+        "Copy this file to back up everything.",
+        Modifier.padding(start = LabelColumn + Spacing.s, bottom = Spacing.s),
+        style = Daybook.type.caption,
+        color = Daybook.colors.textTertiary,
+        maxLines = 2,
+    )
 }
 
 private val LabelColumn = 184.dp

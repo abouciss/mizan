@@ -18,6 +18,7 @@ import app.daybook.domain.nextOccurrenceOnCompletion
 import app.daybook.domain.normalizeOptional
 import app.daybook.domain.repository.NewTask
 import app.daybook.domain.repository.TaskRepository
+import app.daybook.domain.normalizeTags
 import app.daybook.domain.requireTitle
 import app.daybook.domain.validateTaskFields
 import kotlinx.coroutines.flow.Flow
@@ -101,6 +102,7 @@ class LocalTaskRepository(
                 estimateMinutes = task.estimateMinutes,
                 updatedAt = now,
                 recurrence = recurrence,
+                tags = normalizeTags(task.tags),
             ).also(::insert)
         }
     }
@@ -116,6 +118,7 @@ class LocalTaskRepository(
             priority = task.priority.level.toLong(),
             course_id = task.courseId,
             estimate_minutes = task.estimateMinutes?.toLong(),
+            tags = encodeTags(task.tags),
             updated_at = clock.millis(),
             id = task.id,
         )
@@ -240,6 +243,7 @@ class LocalTaskRepository(
                 estimate_minutes = task.estimateMinutes?.toLong(),
                 series_id = task.recurrence?.seriesId,
                 occurrence_date = task.recurrence?.occurrenceDate?.encode(),
+                tags = encodeTags(task.tags),
             ),
         )
         task.subtasks.forEach(::insertSubtask)
@@ -338,6 +342,7 @@ private fun toTask(
     estimateMinutes: Long?,
     seriesId: String?,
     occurrenceDate: String?,
+    tags: String,
     frequency: String?,
     repeatInterval: Long?,
     weekdays: String?,
@@ -366,8 +371,12 @@ private fun toTask(
         estimateMinutes = estimateMinutes?.toInt(),
         updatedAt = updatedAt.toInstant(),
         recurrence = recurrence,
+        tags = tags.split(' ').filter { it.isNotEmpty() },
     )
 }
+
+/** Tags as stored: normalized, space-separated. */
+private fun encodeTags(tags: List<String>): String = normalizeTags(tags).joinToString(" ")
 
 private fun toSubtask(id: String, taskId: String, title: String, done: Boolean, position: Long) =
     Subtask(id, taskId, title, done, position.toInt())
