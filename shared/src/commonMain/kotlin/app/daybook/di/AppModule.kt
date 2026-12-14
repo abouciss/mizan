@@ -19,6 +19,8 @@ import app.daybook.feature.tasks.TasksViewModel
 import app.daybook.feature.today.TodayViewModel
 import app.daybook.feature.today.DayNoteViewModel
 import app.daybook.navigation.CalendarRequests
+import app.daybook.feature.timer.TimerController
+import app.daybook.feature.importing.ImportViewModel
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
@@ -59,8 +61,11 @@ val presentationModule = module {
     }
     viewModelOf(::SyncSettingsViewModel)
     viewModelOf(::DayNoteViewModel)
+    viewModelOf(::ImportViewModel)
     // Lets the journal open the Calendar on a day; one for the app's lifetime.
     single { CalendarRequests() }
+    // The study timer outlives every screen: one for the app, kept on the device between launches.
+    single { TimerController(get(), get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
 }
 
 /** Every module the app needs, in one list so entry points and the DI test agree. */

@@ -278,4 +278,20 @@ interface SettingsRepository {
 
     /** Saves the note for [date]; blank text removes it. */
     suspend fun setDayNote(date: LocalDate, text: String)
+
+    /** The study timer as [app.daybook.domain.StudyTimer.encode] left it, or null when none is running. On this device only. */
+    val timerState: Flow<String?>
+    suspend fun setTimerState(encoded: String?)
+}
+
+/**
+ * Calendars published at a link: a school's calendar feed. Only the calendar is
+ * fetched; nothing about the user is sent.
+ */
+interface CalendarFeeds {
+    /**
+     * The calendar at [url] (https, or webcal, which is fetched over https). Throws
+     * [IllegalArgumentException] with a message for the user when it can't be read.
+     */
+    suspend fun download(url: String): String
 }

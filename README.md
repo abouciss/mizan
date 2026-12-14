@@ -16,8 +16,15 @@ iPhone, keeps everything on the device, and can sync to a server you run.
   tasks. Recurring events and preparation time are supported.
 - **Plan:** a study plan that fits the work you have estimated into your free hours, ahead
   of each deadline.
+- **Study timer:** focus and break stretches, started from a planned session or on their own.
+  Time from a session is logged against its work. The iPhone sends a notification when a
+  stretch ends.
 - **Courses:** a course's schedule, upcoming work, grades and the study you've logged. The
   grades part charts you against the class and works out the score you need on the rest.
+- **Import:** a class schedule read from a screenshot or PDF, on the iPhone itself (Apple's
+  text recognition; nothing leaves the device), then checked before it's saved. A school
+  calendar comes from an `.ics` file or link, on the iPhone or desktop. Its days without
+  classes clear the classes on them, and its first and last days set the term.
 - **Insights** (Settings): study hours per week and per course, consistency and streaks.
 - **Sync:** offline first. See [docs/sync.md](docs/sync.md).
 

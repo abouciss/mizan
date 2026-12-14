@@ -1,5 +1,9 @@
 package app.daybook.feature.plan
 
+import app.daybook.feature.timer.TimerController
+import org.koin.compose.koinInject
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.daybook.designsystem.MizanIcon
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +53,9 @@ internal fun PlanItemDetails(entry: ItemPlan, state: PlanUiState, viewModel: Pla
     val item = entry.item
     val colors = Mizan.colors
     var logKey by remember { mutableIntStateOf(0) }
+    // Working on it now: a focus timer, its time logged against the item when it ends.
+    val timer = koinInject<TimerController>()
+    val running by timer.timer.collectAsStateWithLifecycle()
     Column(modifier.paneScroll()) {
         PaneTitle(item.title, listOfNotNull(item.kind.label, content.courseLabel(entry)).joinToString(" · "))
 
@@ -58,12 +65,35 @@ internal fun PlanItemDetails(entry: ItemPlan, state: PlanUiState, viewModel: Pla
                 if (session.parts > 1) Text("  ${session.part} of ${session.parts}", color = colors.textTertiary)
             }
             Button(
+                "Start a ${formatDuration(session.minutes)} focus timer",
+                onClick = { timer.start(session.minutes, state.preferences.breakMinutes, item.title, item.id, item.courseId) },
+                style = ButtonStyle.Primary,
+                icon = MizanIcon.Timer,
+                enabled = running == null,
+                modifier = Modifier.padding(top = Spacing.xs),
+            )
+            Button(
                 "Log ${formatDuration(session.minutes)} as done",
                 onClick = { viewModel.logSession(session) },
-                style = ButtonStyle.Primary,
+                style = ButtonStyle.Secondary,
                 modifier = Modifier.padding(vertical = Spacing.xs),
             )
             Spacer(Modifier.height(Spacing.s))
+        } ?: Button(
+            "Start a focus timer",
+            onClick = { timer.start(state.preferences.sessionMinutes, state.preferences.breakMinutes, item.title, item.id, item.courseId) },
+            style = ButtonStyle.Secondary,
+            icon = MizanIcon.Timer,
+            enabled = running == null,
+            modifier = Modifier.padding(bottom = Spacing.s),
+        )
+        if (running != null) {
+            Text(
+                if (running?.itemId == item.id) "The timer is running for this." else "A timer is already running; end it to start another.",
+                style = Mizan.type.caption,
+                color = colors.textTertiary,
+                maxLines = 2,
+            )
         }
 
         Field(if (item.kind == WorkKind.Exam) "Exam" else "Due") { Text(deadline(item.deadline, state.today)) }

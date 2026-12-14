@@ -1,5 +1,6 @@
 package app.daybook.feature.courses
 
+import app.daybook.feature.importing.ImportSheet
 import app.daybook.designsystem.ButtonStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -99,30 +100,35 @@ fun CoursesScreen(viewModel: CoursesViewModel = koinViewModel()) {
         val phone = maxWidth < Dimension.phoneMaxWidth
         var pageOpen by rememberSaveable { mutableStateOf(false) }
         val open = { id: String -> viewModel.select(id); pageOpen = true }
+        // Importing a schedule or school calendar, over the screen.
+        var importing by rememberSaveable { mutableStateOf(false) }
+        val startImport = { importing = true }
         if (phone) {
             val detail = state.detail
             when {
-                state.courses.valueOrNull?.isEmpty() == true -> FirstCourseCard(viewModel)
+                state.courses.valueOrNull?.isEmpty() == true -> FirstCourseCard(viewModel, startImport)
                 pageOpen && detail != null -> AsyncContent(detail, onRetry = viewModel::retry, modifier = Modifier.fillMaxSize()) {
                     CoursePage(it, state.now, compact = true, viewModel, onBack = { pageOpen = false })
                 }
-                else -> PhoneCourseList(state, viewModel, onOpen = open, onAdded = { pageOpen = true })
+                else -> PhoneCourseList(state, viewModel, onOpen = open, onAdded = { pageOpen = true }, onImport = startImport)
             }
             ActionNoticeHost(state.notice, viewModel.interactions)
+            if (importing) ImportSheet(onDismiss = { importing = false })
             return@BoxWithConstraints
         }
         Row(Modifier.fillMaxSize()) {
-            CourseList(state, viewModel, Modifier.width(if (compact) CompactListWidth else ListWidth).fillMaxHeight(), onOpen = viewModel::select)
+            CourseList(state, viewModel, Modifier.width(if (compact) CompactListWidth else ListWidth).fillMaxHeight(), onOpen = viewModel::select, onImport = startImport)
             VerticalHairline()
             // The course page stands on the central axis of what is left of the window.
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                 when (val detail = state.detail) {
-                    null -> if (state.courses.valueOrNull?.isEmpty() == true) FirstCourseCard(viewModel)
+                    null -> if (state.courses.valueOrNull?.isEmpty() == true) FirstCourseCard(viewModel, startImport)
                     else -> AsyncContent(detail, onRetry = viewModel::retry, modifier = Modifier.fillMaxSize()) { CoursePage(it, state.now, compact, viewModel) }
                 }
             }
         }
         ActionNoticeHost(state.notice, viewModel.interactions)
+        if (importing) ImportSheet(onDismiss = { importing = false })
     }
 }
 
@@ -133,10 +139,13 @@ private fun CourseList(
     modifier: Modifier,
     onOpen: (String) -> Unit,
     onAdded: () -> Unit = {},
+    onImport: () -> Unit,
 ) {
     var adding by remember { mutableStateOf(TextFieldValue("")) }
     Column(modifier.padding(horizontal = Spacing.s)) {
-        Box(Modifier.padding(start = Spacing.s, end = Spacing.s)) { ScreenHeader("Courses", subtitle = countLabel(state)) }
+        Box(Modifier.padding(start = Spacing.s, end = Spacing.s)) {
+            ScreenHeader("Courses", subtitle = countLabel(state), trailing = { Button("Import…", onClick = onImport) })
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             state.active.forEach { CourseItem(it, state.selectedId == it.id, state.nextDue[it.id]) { onOpen(it.id) } }
             if (state.archived.isNotEmpty()) {
@@ -331,14 +340,17 @@ private fun CourseBand(courseId: String) {
  * named in a sheet, from + in the header.
  */
 @Composable
-private fun PhoneCourseList(state: CoursesUiState, viewModel: CoursesViewModel, onOpen: (String) -> Unit, onAdded: () -> Unit) {
+private fun PhoneCourseList(state: CoursesUiState, viewModel: CoursesViewModel, onOpen: (String) -> Unit, onAdded: () -> Unit, onImport: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l)) {
         ScreenHeader(
             "Courses",
             subtitle = countLabel(state),
             compact = true,
-            trailing = { RoundButton(MizanIcon.Add, "Add course", onClick = { adding = true }) },
+            trailing = {
+                RoundButton(MizanIcon.Import, "Import a schedule or school calendar", onClick = onImport)
+                RoundButton(MizanIcon.Add, "Add course", onClick = { adding = true })
+            },
         )
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             state.active.forEach { CourseCard(it, state.nextDue[it.id]) { onOpen(it.id) } }
@@ -559,7 +571,7 @@ private fun Effort(work: Coursework) {
  * elsewhere. Enter in any field files the course and opens its page.
  */
 @Composable
-private fun FirstCourseCard(viewModel: CoursesViewModel) {
+private fun FirstCourseCard(viewModel: CoursesViewModel, onImport: () -> Unit) {
     val colors = Mizan.colors
     var name by remember { mutableStateOf(TextFieldValue("")) }
     var code by remember { mutableStateOf(TextFieldValue("")) }
@@ -591,6 +603,20 @@ private fun FirstCourseCard(viewModel: CoursesViewModel) {
                 Button("Add course", onClick = submit, style = ButtonStyle.Primary, enabled = name.text.isNotBlank())
             }
         }
+        Text(
+            "Or bring in your whole week at once: a screenshot or PDF of your schedule, and your school's calendar.",
+            Modifier.padding(top = Spacing.xl),
+            style = Mizan.type.body,
+            color = colors.textSecondary,
+            maxLines = 4,
+        )
+        Button(
+            "Import a schedule",
+            onClick = onImport,
+            style = ButtonStyle.Secondary,
+            icon = MizanIcon.Import,
+            modifier = Modifier.padding(top = Spacing.m),
+        )
     }
 }
 

@@ -1,5 +1,10 @@
 package app.daybook
 
+import app.daybook.feature.timer.SidebarTimer
+import app.daybook.feature.timer.TimerController
+import app.daybook.feature.timer.TimerPill
+import app.daybook.feature.timer.TimerPillHeight
+import app.daybook.feature.timer.TimerSheet
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeOut
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -202,6 +208,7 @@ private fun Sidebar(current: TopLevel?, onSelect: (TopLevel) -> Unit, onNewTask:
         }
         Button("New task", onNewTask, Modifier.padding(top = Spacing.l).fillMaxWidth(), style = ButtonStyle.Secondary)
         Spacer(Modifier.weight(1f))
+        SidebarTimer(Modifier.padding(bottom = Spacing.m))
         SidebarItem(TopLevel.Settings.label, selected = current == TopLevel.Settings, onClick = { onSelect(TopLevel.Settings) }, shortcut = TopLevel.Settings.shortcut)
         Hairline(Modifier.padding(vertical = Spacing.s))
         Text(formatTime(now.time), Modifier.padding(start = Spacing.m), style = Mizan.type.numeric, color = colors.accent)
@@ -228,7 +235,14 @@ private fun PhoneShell(navController: NavHostController, current: TopLevel?, onN
     // The dock rides into the home indicator's band, as far as stays clear of it.
     val homeIndicator = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val dockGap = (homeIndicator - 14.dp).coerceAtLeast(Spacing.m)
-    val clearance = if (keyboardUp) Spacing.l else Dimension.dockHeight + dockGap + Spacing.xl
+    // A running study timer rides above the dock; the page leaves room for it too.
+    val timerRunning = koinInject<TimerController>().timer.collectAsStateWithLifecycle().value != null
+    var timerOpen by remember { mutableStateOf(false) }
+    val clearance = when {
+        keyboardUp -> Spacing.l
+        timerRunning -> Dimension.dockHeight + dockGap + Spacing.xl + TimerPillHeight + Spacing.s
+        else -> Dimension.dockHeight + dockGap + Spacing.xl
+    }
     LaunchedEffect(current) { dismissKeyboard() }
 
     Box(
@@ -252,14 +266,16 @@ private fun PhoneShell(navController: NavHostController, current: TopLevel?, onN
                 enter = slideInVertically(tween(Motion.sheet)) { it } + fadeIn(tween(Motion.standard)),
                 exit = slideOutVertically(tween(Motion.standard)) { it } + fadeOut(tween(Motion.fast)),
             ) {
-                Row(
-                    Modifier
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        .padding(horizontal = Dimension.dockInset)
-                        .padding(bottom = dockGap)
-                        .widthIn(max = 520.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+              Column(
+                  Modifier
+                      .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                      .padding(horizontal = Dimension.dockInset)
+                      .padding(bottom = dockGap)
+                      .widthIn(max = 520.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+              ) {
+                TimerPill(onOpen = { timerOpen = true }, Modifier.padding(bottom = Spacing.s).height(TimerPillHeight))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Dock(
                         TopLevel.phoneBar.map { DockItem(it.label, it.icon) },
                         selected = TopLevel.phoneBar.indexOf(current),
@@ -272,7 +288,9 @@ private fun PhoneShell(navController: NavHostController, current: TopLevel?, onN
                     Spacer(Modifier.width(Spacing.s + Spacing.xxs))
                     DockAction(MizanIcon.Add, "New task", onClick = { dismissKeyboard(); onNewTask() })
                 }
+              }
             }
+            if (timerOpen) TimerSheet(onDismiss = { timerOpen = false })
             overlays()
             OverlayLayer(overlay)
         }

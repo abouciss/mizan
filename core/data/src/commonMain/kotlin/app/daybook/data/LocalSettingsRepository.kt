@@ -53,9 +53,17 @@ class LocalSettingsRepository(database: DaybookDatabase, private val dispatchers
 
     private fun noteKey(date: LocalDate) = "$KEY_NOTE_PREFIX$date"
 
+    override val timerState: Flow<String?> = queries.selectValue(KEY_TIMER).asFlow().mapToOneOrNull(dispatchers.io)
+
+    override suspend fun setTimerState(encoded: String?): Unit = withContext(dispatchers.io) {
+        if (encoded == null) queries.remove(KEY_TIMER) else queries.put(KEY_TIMER, encoded)
+    }
+
     private companion object {
         /** One setting per day, "day_note:2026-12-13". Not in sync's catalogue, so it stays on the device. */
         const val KEY_NOTE_PREFIX = "day_note:"
+        /** The running study timer. Not synced: it belongs to the device it runs on. */
+        const val KEY_TIMER = "study_timer"
         const val MAX_NOTE = 4000
         const val KEY_NAME = "display_name"
         const val MAX_NAME = 40

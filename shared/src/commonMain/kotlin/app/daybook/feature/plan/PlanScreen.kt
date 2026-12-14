@@ -1,5 +1,8 @@
 package app.daybook.feature.plan
 
+import app.daybook.feature.timer.TimerController
+import app.daybook.feature.timer.TimerSheet
+import org.koin.compose.koinInject
 import app.daybook.feature.tasks.LocalFieldInset
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
@@ -27,6 +30,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -109,6 +114,8 @@ fun PlanScreen(viewModel: PlanViewModel = koinViewModel()) {
     val paneOpen = state.showHours || state.selectedItem != null
     val back = { listFocus.requestFocus(); Unit }
 
+    val timer = koinInject<TimerController>()
+    val running by timer.timer.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize().onKeyEvent { handleUndoKey(it, viewModel.interactions.state.value, viewModel.interactions) }) {
         val sideBySide = maxWidth >= SideBySideMinWidth
         Row(Modifier.fillMaxSize()) {
@@ -119,6 +126,9 @@ fun PlanScreen(viewModel: PlanViewModel = koinViewModel()) {
                     subtitle = subtitle(state),
                     trailing = {
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            Button("Focus", onClick = {
+                                timer.start(state.preferences.sessionMinutes, state.preferences.breakMinutes, null, null, null)
+                            }, enabled = running == null, icon = MizanIcon.Timer)
                             Button("Study hours", onClick = { viewModel.toggleHours() })
                             Button("Replan", onClick = { viewModel.replan() })
                         }
@@ -384,6 +394,8 @@ internal fun PaneTitle(text: String, sub: String?) {
 private fun PhonePlan(state: PlanUiState, viewModel: PlanViewModel) {
     val haptics = rememberHaptics()
     val today = state.today
+    var timerOpen by remember { mutableStateOf(false) }
+    if (timerOpen) TimerSheet(onDismiss = { timerOpen = false })
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = Spacing.l)) {
             ScreenHeader(
@@ -392,6 +404,7 @@ private fun PhonePlan(state: PlanUiState, viewModel: PlanViewModel) {
                 compact = true,
                 trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        RoundButton(MizanIcon.Timer, "Study timer", onClick = { timerOpen = true })
                         RoundButton(MizanIcon.Clock, "Study hours", onClick = { viewModel.toggleHours() })
                         RoundButton(MizanIcon.Replan, "Replan", onClick = { haptics.confirm(); viewModel.replan() })
                     }

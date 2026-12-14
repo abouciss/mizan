@@ -92,6 +92,13 @@ enum class MizanIcon(
     Archive(line = "M4 5.5h16v4H4zM5.5 9.5v9a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5v-9M10 13.5h4"),
     Flag(line = "M6 20.5V4M6 4.5h10.5l-2 3.75 2 3.75H6"),
     Keyboard(line = box(2.75f, 6f, 18.5f, 12f, 2.5f) + "M8 14.5h8M6.5 9.75h.01M9.5 9.75h.01M12.5 9.75h.01M15.5 9.75h.01M18 9.75h.01"),
+    /** A study timer: a stopwatch, its crown on top. */
+    Timer(line = ring(12f, 13.5f, 7.75f) + "M12 13.5V9.5M10 2.75h4M12 2.75v3M18.25 6.5l1.25-1.25"),
+    Play(line = "M8 5.5v13l10.5-6.5z", solid = "M8 5.5v13l10.5-6.5z"),
+    Pause(line = "M9 5.5v13M15 5.5v13"),
+    Stop(line = box(6.25f, 6.25f, 11.5f, 11.5f, 2f)),
+    /** Bringing something in: an arrow down into a tray. */
+    Import(line = "M12 3.75v10.5M7.75 10l4.25 4.25L16.25 10M4.5 15v3.25a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15"),
     ;
 
     internal val linePath: Path by lazy { parse(line) }

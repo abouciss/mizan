@@ -1,5 +1,6 @@
 package app.daybook.data
 
+import app.daybook.domain.repository.CalendarFeeds
 import app.daybook.data.db.DaybookDatabase
 import app.daybook.domain.repository.AssignmentRepository
 import app.daybook.domain.repository.CalendarRepository
@@ -44,6 +45,7 @@ val dataModule = module {
     singleOf(::LocalSettingsRepository) bind SettingsRepository::class
 
     single<SyncApi> { KtorSyncApi(syncHttpClient(platformHttpClient())) }
+    single<CalendarFeeds> { KtorCalendarFeeds(platformHttpClient()) }
     single { SyncEngine(get(), get(), get(), get(), get(), deviceName = platformDeviceName()) }
     single { SyncController(get(), get(), get(), get(), get()) } bind SyncAccount::class
 }
