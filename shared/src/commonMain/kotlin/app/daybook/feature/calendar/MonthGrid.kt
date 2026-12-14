@@ -19,7 +19,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Spacing
@@ -96,7 +95,7 @@ private fun MonthCell(day: CalendarDay, content: CalendarContent, state: Calenda
                     .height(DayNumberHeight)
                     .clickable(role = Role.Button, onClickLabel = "Show this day") { actions.openDay(day.date) }
                     .padding(horizontal = Spacing.xs, vertical = 3.dp),
-                style = Mizan.type.numeric.copy(fontWeight = if (day.isToday) FontWeight.SemiBold else FontWeight.Normal),
+                style = Mizan.type.numeric,
                 color = when {
                     day.isToday -> colors.accent
                     day.inPeriod -> colors.textPrimary

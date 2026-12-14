@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -193,7 +193,9 @@ private fun PhoneMonth(content: CalendarContent, state: CalendarUiState, viewMod
     val colors = Mizan.colors
     val chosen = content.days.firstOrNull { it.date == state.anchor }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth().padding(top = Spacing.xs)) {
+        // The weekday letters sit directly over their columns, a hair above the first
+        // row's numbers, so labels and dates read as one grid.
+        Row(Modifier.fillMaxWidth().padding(top = Spacing.s, bottom = Spacing.xxs)) {
             content.days.take(7).forEach { day ->
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Text(formatWeekdayShort(day.date).take(2), style = Mizan.type.caption, color = colors.textTertiary)
@@ -213,6 +215,9 @@ private fun PhoneMonth(content: CalendarContent, state: CalendarUiState, viewMod
     }
 }
 
+/** A week in the month grid: the day's circle, its dots, and room to tap. */
+private val MonthRowHeight = 50.dp
+
 @Composable
 private fun MonthDay(day: CalendarDay, chosen: Boolean, onPick: () -> Unit, modifier: Modifier) {
     val colors = Mizan.colors
@@ -220,12 +225,14 @@ private fun MonthDay(day: CalendarDay, chosen: Boolean, onPick: () -> Unit, modi
         day.deadlines.filterNot { it.deadline.isDone }.map { if (it.overdue) colors.danger else colors.textTertiary }
     Column(
         modifier
-            .aspectRatio(0.9f)
+            .height(MonthRowHeight)
             .clip(RoundedCornerShape(Radius.large))
             .clickable(role = Role.Button, onClick = onPick)
-            .alpha(if (day.inPeriod) 1f else 0.4f),
+            .alpha(if (day.inPeriod) 1f else 0.4f)
+            .padding(top = Spacing.xxs),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        // The number at the top of its cell, under its weekday, the dots beneath it.
+        verticalArrangement = Arrangement.Top,
     ) {
         Box(
             Modifier
@@ -417,6 +424,8 @@ private fun NewItemSheet(state: CalendarUiState, viewModel: CalendarViewModel, s
                 NewItemKind.Exam -> "Algebra midterm 18 jan 9:00–11:00 #alg"
                 NewItemKind.Appointment -> "Dentist fri 14:00"
             },
+            style = Mizan.type.entry,
+            wrap = true,
             onSubmit = add,
             modifier = Modifier.fillMaxWidth().padding(top = Spacing.l),
         )

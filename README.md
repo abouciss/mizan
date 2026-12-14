@@ -32,11 +32,14 @@ iPhone, keeps everything on the device, and can sync to a server you run.
 - **The mark** is the Arabic letter Meem (م), the first letter of ميزان, in ivory on dark
   sage. It is drawn from the Amiri typeface's outline.
 - **Colour:** paper and ink, with one sage accent for what is active (the open section, the
-  selection, progress, the present time).
-- **Type:**
-  - Cormorant Garamond for headings.
-  - IBM Plex Sans for everything you work with.
+  selection, progress, the present time). Surfaces come in four levels; in the dark theme
+  the canvas is a deep sage-black and each level above it is a visible step lighter.
+- **Type:** each family has one job, and every style is a named role (title, heading,
+  greeting, entry, body, control, caption, numeric…):
+  - Cormorant Garamond for personality: titles, headings, the greeting. Always upright.
+  - IBM Plex Sans for everything you read in a list, type or press.
   - IBM Plex Mono for times and figures.
+  - Amiri for Arabic.
 - **Tokens:** every visual decision is a token in `core/designsystem` (`Tokens.kt`).
 
 ## Building

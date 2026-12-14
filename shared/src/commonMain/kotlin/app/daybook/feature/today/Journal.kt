@@ -120,7 +120,8 @@ internal fun Journal(
         item(key = "journal:head") { JournalHead(state, onOpenSettings) }
         item(key = "journal:week") { WeekStrip(state.today, onOpenDay = { onOpenDay(it, null) }) }
         item(key = "journal:capture") {
-            Box(Modifier.padding(top = Spacing.l)) {
+            // Close under the week: the strip and the line to write on are one head.
+            Box(Modifier.padding(top = Spacing.m)) {
                 AddTaskRow(
                     today = state.today,
                     onAdd = viewModel::add,
@@ -239,8 +240,8 @@ private fun JournalHead(state: TodayUiState, onOpenSettings: () -> Unit) {
         }
         Text(
             state.today.format(LocalDate.Format { dayOfWeek(DayOfWeekNames.ENGLISH_FULL) }),
-            Modifier.padding(top = Spacing.l),
-            style = Mizan.type.display,
+            Modifier.padding(top = Spacing.m),
+            style = Mizan.type.title,
         )
         Text(
             state.today.format(LocalDate.Format { day(); chars(" "); monthName(MonthNames.ENGLISH_FULL) }) + " · Week ${isoWeekNumber(state.today)}",
@@ -249,10 +250,10 @@ private fun JournalHead(state: TodayUiState, onOpenSettings: () -> Unit) {
             color = colors.textSecondary,
         )
         if (state.greeting.isNotEmpty()) {
-            Text(state.greeting + ".", Modifier.padding(top = Spacing.l), style = Mizan.type.annotation.copy(fontSize = Mizan.type.heading.fontSize), maxLines = 2)
+            Text(state.greeting + ".", Modifier.padding(top = Spacing.l), style = Mizan.type.greeting, maxLines = 2)
         }
         state.dayLeft?.let {
-            Text(it, Modifier.padding(top = Spacing.xs), style = Mizan.type.annotation, color = colors.textSecondary, maxLines = 4)
+            Text(it, Modifier.padding(top = Spacing.xxs), style = Mizan.type.body, color = colors.textSecondary, maxLines = 4)
         }
         DayProgressLine(state.progress, Modifier.padding(top = Spacing.m))
     }
@@ -574,7 +575,7 @@ private fun DayNote(viewModel: DayNoteViewModel = koinViewModel()) {
                     placeholder = "How is the day going? Anything to remember…",
                     bare = true,
                     singleLine = false,
-                    style = Mizan.type.annotation,
+                    style = Mizan.type.entry,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 96.dp)

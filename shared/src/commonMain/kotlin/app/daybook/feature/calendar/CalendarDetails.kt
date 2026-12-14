@@ -23,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import app.daybook.designsystem.Button
 import app.daybook.designsystem.Checkbox
 import app.daybook.designsystem.Mizan
@@ -122,7 +121,8 @@ private fun EventDetails(o: EventOccurrence, state: CalendarUiState, viewModel: 
             key = key,
             initial = o.title,
             placeholder = "Title",
-            style = Mizan.type.heading.copy(fontWeight = FontWeight.SemiBold),
+            style = Mizan.type.entry,
+            wrap = true,
             onDone = onDone,
         ) { text ->
             if (text.isBlank()) reject("An event needs a title.") else save { it.copy(title = text) }
@@ -334,7 +334,8 @@ private fun AssignmentDetails(a: Assignment, state: CalendarUiState, viewModel: 
             key = a.id to a.title,
             initial = a.title,
             placeholder = "Title",
-            style = Mizan.type.heading.copy(fontWeight = FontWeight.SemiBold),
+            style = Mizan.type.entry,
+            wrap = true,
             onDone = onDone,
         ) { text ->
             if (text.isBlank()) reject("An assignment needs a title.") else viewModel.updateAssignment(a.copy(title = text))

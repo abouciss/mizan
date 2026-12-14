@@ -67,7 +67,7 @@ private fun DelayedLoading() {
 }
 
 /**
- * One line in place of a list, set in italic Garamond like a note in a margin, lined up
+ * One line in place of a list, set in upright Garamond like a note in a margin, lined up
  * with the text of the rows it stands in for, and at most one [action] beside it.
  * No illustrations.
  */

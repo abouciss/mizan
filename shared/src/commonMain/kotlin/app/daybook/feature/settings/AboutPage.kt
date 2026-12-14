@@ -28,7 +28,7 @@ internal fun AboutPage() {
             Column(Modifier.padding(start = Spacing.l)) {
                 Wordmark(size = 22f)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ArabicName(style = Mizan.type.arabic.copy(fontSize = Mizan.type.arabic.fontSize * 1.2f), color = colors.textPrimary)
+                    ArabicName(style = Mizan.type.arabic, color = colors.textPrimary)
                     Text("  Mīzān · balance, measure", style = Mizan.type.annotation, color = colors.textSecondary)
                 }
             }

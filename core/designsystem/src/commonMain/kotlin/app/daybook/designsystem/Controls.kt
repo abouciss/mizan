@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -111,7 +112,7 @@ fun Button(
             .padding(horizontal = Spacing.m),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Mizan.type.bodyStrong.copy(fontSize = Mizan.type.caption.fontSize * 1.08f), color = if (color != Color.Unspecified) color else content)
+        Text(text, style = Mizan.type.control, color = if (color != Color.Unspecified) color else content)
     }
 }
 
@@ -224,7 +225,30 @@ fun IconButton(glyph: Glyph, label: String, onClick: () -> Unit, modifier: Modif
  * puts the keyboard away (unless [keepKeyboard], for fields that take several entries in a
  * row). Multi-line fields take Return as a new line; they save when they lose focus, and
  * the keyboard goes with a tap elsewhere or a pull of the page.
+ *
+ * A [wrap] field is one line of text that wraps onto as many as it needs (up to six) so a
+ * long title stays readable while it is written; Return still submits it, as in a
+ * single-line field, and a line break pasted into it becomes a space.
  */
+/** What a wrapping [TextField] makes of an edit. */
+internal sealed interface WrapEdit {
+    /** Return was typed: submit, as a single-line field would. */
+    data object Submit : WrapEdit
+    /** Ordinary text, with any line break (from a paste) turned into a space. */
+    data class Accept(val value: TextFieldValue) : WrapEdit
+}
+
+/**
+ * A software keyboard's Return reaches a wrapping field as a line break inserted into the
+ * text. A lone break added to otherwise unchanged text is that Return; breaks arriving
+ * with other text are pasted, and become spaces, since a title is one line.
+ */
+internal fun wrapEdit(old: TextFieldValue, next: TextFieldValue): WrapEdit {
+    if ('\n' !in next.text) return WrapEdit.Accept(next)
+    val typedReturn = next.text.length == old.text.length + 1 && next.text.replace("\n", "") == old.text
+    return if (typedReturn) WrapEdit.Submit else WrapEdit.Accept(next.copy(text = next.text.replace('\n', ' ')))
+}
+
 @Composable
 fun TextField(
     value: TextFieldValue,
@@ -243,8 +267,11 @@ fun TextField(
     capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
     imeAction: ImeAction = ImeAction.Done,
     keepKeyboard: Boolean = false,
+    wrap: Boolean = false,
 ) {
     val colors = Mizan.colors
+    // A wrapping field behaves as a single line in everything but its layout.
+    val oneLine = singleLine || wrap
     val touch = LocalTouch.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -256,19 +283,29 @@ fun TextField(
     }
     BasicTextField(
         value = value,
-        onValueChange = onValueChange,
+        onValueChange = { next ->
+            if (!wrap) onValueChange(next)
+            else when (val edit = wrapEdit(value, next)) {
+                WrapEdit.Submit -> keyAction()
+                is WrapEdit.Accept -> onValueChange(edit.value)
+            }
+        },
         modifier = modifier.onPreviewKeyEvent { event ->
             // A hardware keyboard's Enter and Esc, the same on every platform and never twice.
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (event.key) {
-                Key.Enter, Key.NumPadEnter -> if (singleLine) onSubmit?.let { it(); true } ?: false else false
+                Key.Enter, Key.NumPadEnter -> if (oneLine) onSubmit?.let { it(); true } ?: false else false
                 Key.Escape -> onCancel?.let { it(); true } ?: false
                 else -> false
             }
         },
-        singleLine = singleLine,
+        singleLine = singleLine && !wrap,
         minLines = 1,
-        maxLines = if (singleLine) 1 else 12,
+        maxLines = when {
+            wrap -> 6
+            singleLine -> 1
+            else -> 12
+        },
         textStyle = style.copy(color = textColor),
         cursorBrush = SolidColor(if (touch) colors.accent else colors.textPrimary),
         visualTransformation = visualTransformation,
@@ -276,7 +313,7 @@ fun TextField(
         keyboardOptions = KeyboardOptions(
             capitalization = if (keyboardType == KeyboardType.Text) capitalization else KeyboardCapitalization.None,
             keyboardType = keyboardType,
-            imeAction = if (singleLine) imeAction else ImeAction.Default,
+            imeAction = if (oneLine) imeAction else ImeAction.Default,
         ),
         keyboardActions = KeyboardActions(
             onDone = { keyAction() },
@@ -454,7 +491,7 @@ private fun <T> TouchSegmentedControl(
         modifier
             .height(40.dp)
             .clip(track)
-            .background(colors.separator.copy(alpha = if (colors.isDark) 0.7f else 0.55f))
+            .background(colors.track)
             .padding(3.dp),
     ) {
         if (segment > 0.dp) {
@@ -484,7 +521,7 @@ private fun <T> TouchSegmentedControl(
                     ) {
                         Text(
                             label(option),
-                            style = if (isSelected) Mizan.type.bodyStrong.copy(fontSize = Mizan.type.caption.fontSize) else Mizan.type.caption,
+                            style = if (isSelected) Mizan.type.control else Mizan.type.control.copy(fontWeight = FontWeight.Normal),
                             color = if (isSelected) colors.textPrimary else colors.textSecondary,
                         )
                     }
@@ -529,6 +566,6 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) Box(Modifier.padding(end = Spacing.s)) { leading() }
-        Text(text, style = Mizan.type.bodyStrong.copy(fontSize = Mizan.type.caption.fontSize), color = ink)
+        Text(text, style = Mizan.type.control, color = ink)
     }
 }

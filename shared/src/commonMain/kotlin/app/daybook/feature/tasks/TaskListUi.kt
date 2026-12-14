@@ -155,9 +155,12 @@ fun CaptureField(
                 onValueChange = onText,
                 placeholder = placeholder,
                 bare = true,
+                // Writing the day's entry: the type for writing, and room for a long title.
+                style = Mizan.type.entry,
+                wrap = true,
                 onSubmit = onSubmit,
                 onCancel = { onText(TextFieldValue("")) },
-                modifier = Modifier.weight(1f).padding(start = Spacing.m),
+                modifier = Modifier.weight(1f).padding(start = Spacing.m, top = Spacing.m, bottom = Spacing.m),
             )
         }
         if (preview != null) {
@@ -368,7 +371,7 @@ fun PriorityMark(priority: Priority, dimmed: Boolean = false) {
     val colors = Mizan.colors
     Text(
         "!".repeat(priority.level),
-        style = Mizan.type.numeric.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+        style = Mizan.type.numeric,
         color = when {
             dimmed -> colors.textTertiary
             priority == Priority.High -> colors.textPrimary

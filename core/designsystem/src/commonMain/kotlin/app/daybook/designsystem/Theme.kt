@@ -13,12 +13,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import app.daybook.designsystem.resources.Res
-import androidx.compose.ui.text.font.FontStyle
 import app.daybook.designsystem.resources.arabic_regular
 import app.daybook.designsystem.resources.mono_regular
 import app.daybook.designsystem.resources.sans_medium
 import app.daybook.designsystem.resources.sans_regular
-import app.daybook.designsystem.resources.serif_italic
 import app.daybook.designsystem.resources.serif_medium
 import app.daybook.designsystem.resources.serif_semibold
 import org.jetbrains.compose.resources.Font
@@ -44,10 +42,10 @@ fun MizanTheme(dark: Boolean, content: @Composable () -> Unit) {
     val colors = if (dark) DarkColors else LightColors
     // Cormorant Garamond, IBM Plex Sans and Mono, Amiri (SIL OFL; see licenses/), subset
     // to the characters the app uses. The Plex subsets are renamed as the licence asks.
+    // Bundled, so no platform falls back to a system face. The serif is upright only.
     val serif = FontFamily(
         Font(Res.font.serif_medium, FontWeight.Medium),
         Font(Res.font.serif_semibold, FontWeight.SemiBold),
-        Font(Res.font.serif_italic, FontWeight.Medium, FontStyle.Italic),
     )
     val sans = FontFamily(
         Font(Res.font.sans_regular, FontWeight.Normal),

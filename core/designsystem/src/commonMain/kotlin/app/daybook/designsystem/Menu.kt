@@ -189,7 +189,7 @@ fun MenuButton(
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs + Spacing.xxs),
         ) {
             if (label != null) Text(label, style = Mizan.type.caption, color = colors.textSecondary)
-            Text(value, style = Mizan.type.bodyStrong.copy(fontSize = Mizan.type.caption.fontSize), color = if (highlighted) colors.accent else colors.textPrimary)
+            Text(value, style = Mizan.type.control, color = if (highlighted) colors.accent else colors.textPrimary)
             Icon(MizanIcon.Down, colors.textSecondary, size = 16.dp)
         }
         if (open) ActionSheet(entries, onDismiss = { open = false }, title = label)

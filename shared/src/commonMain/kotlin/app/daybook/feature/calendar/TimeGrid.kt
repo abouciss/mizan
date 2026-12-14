@@ -41,7 +41,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.Hairline
@@ -213,8 +212,13 @@ private fun DayHeader(day: CalendarDay, focused: Boolean, actions: CalendarActio
         Text(formatWeekdayShort(day.date), style = Mizan.type.caption, color = if (day.isToday) colors.accent else colors.textSecondary)
         Text(
             day.date.day.toString(),
-            style = Mizan.type.numeric.copy(fontWeight = if (day.isToday || focused) FontWeight.SemiBold else FontWeight.Normal),
-            color = if (day.isToday) colors.accent else colors.textPrimary,
+            // Mono has one weight: the focused day stands out by ink, today by sage.
+            style = Mizan.type.numeric,
+            color = when {
+                day.isToday -> colors.accent
+                focused -> colors.textPrimary
+                else -> colors.textSecondary
+            },
         )
     }
 }

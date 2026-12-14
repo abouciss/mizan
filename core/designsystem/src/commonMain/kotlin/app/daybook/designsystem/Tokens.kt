@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -18,11 +19,20 @@ import androidx.compose.ui.unit.sp
  */
 
 /**
- * Colour roles, not colour names. The palette is paper, ink and one dark sage. The
- * central page ([surface]) sits on a slightly deeper desk ([background]) that also
- * carries the navigation and the margins beside the page, so the page is what the eye
- * settles on. Sage marks what is active: the open section, the selection, focus,
- * progress, the present time. Everything else stays in ink.
+ * Colour roles, not colour names. The palette is paper, ink and one dark sage. Sage marks
+ * what is active: the open section, the selection, focus, progress, the present time.
+ * Everything else stays in ink.
+ *
+ * Surfaces come in four levels, each a clear step from the one below it, so content comes
+ * forward and the canvas recedes. In the dark theme the canvas is the darkest thing on
+ * screen and every step up is lighter:
+ *
+ * - Level 0, [background]: the canvas. The phone's screens and its sheets, the desktop's desk.
+ *   ([surface] is the desktop's page, a half step up, where its main content sits.)
+ * - Level 1, [card]: content lifted off the canvas. Grouped rows, the capture line, a course.
+ * - Level 2, [accentSubtle] and [selected]: inside or beside level 1. Secondary buttons, a selected row.
+ * - Level 3, [dock] and [elevated]: what floats or is being worked. The dock, menus, notices,
+ *   the chosen segment of a control, which sits in a [track].
  */
 @Immutable
 data class MizanColors(
@@ -67,6 +77,8 @@ data class MizanColors(
     val card: Color,
     /** The floating navigation dock and the sheets that rise from the bottom of a phone. */
     val dock: Color,
+    /** The groove a segmented control's options sit in; its chosen option is [dock]. */
+    val track: Color,
     /** The Meem itself: warm ivory. */
     val onBrand: Color,
     /**
@@ -76,31 +88,35 @@ data class MizanColors(
     val courses: List<Color>,
 )
 
-/** A quiet, warm room at night. */
+/**
+ * A quiet, warm room at night. The canvas is a deep, slightly cool sage-black, never pure
+ * black; each surface above it is a visible step lighter and a touch warmer.
+ */
 val DarkColors = MizanColors(
     isDark = true,
-    background = Color(0xFF20231F),
-    surface = Color(0xFF262A24),
-    panel = Color(0xFF20231F),
-    elevated = Color(0xFF32372F),
-    separator = Color(0xFF353A32),
-    rule = Color(0xFF4A5045),
-    border = Color(0xFF50564A),
+    background = Color(0xFF161A16),
+    surface = Color(0xFF1D221C),
+    panel = Color(0xFF161A16),
+    elevated = Color(0xFF353D32),
+    separator = Color(0xFF333A31),
+    rule = Color(0xFF41493D),
+    border = Color(0xFF4C5546),
     textPrimary = Color(0xFFE9E6DC),
     textSecondary = Color(0xFFA5A69A),
-    textTertiary = Color(0xFF85877C),
+    textTertiary = Color(0xFF888B7F),
     accent = Color(0xFF89977D),
-    onAccent = Color(0xFF20231F),
-    accentSubtle = Color(0xFF30362D),
+    onAccent = Color(0xFF161A16),
+    accentSubtle = Color(0xFF2D342B),
     danger = Color(0xFFCB8A70),
     hover = Color(0x0AE9E6DC),
     pressed = Color(0x14E9E6DC),
-    selected = Color(0xFF2E332B),
-    scrim = Color(0x99000000),
+    selected = Color(0xFF2A3128),
+    scrim = Color(0xA6000000),
     brand = Color(0xFF53634D),
     onBrand = Color(0xFFF1EFE6),
-    card = Color(0xFF2A2E27),
-    dock = Color(0xFF30352D),
+    card = Color(0xFF242A23),
+    dock = Color(0xFF353D32),
+    track = Color(0xFF242A23),
     courses = listOf(
         Color(0xFF8AA8B0), // river
         Color(0xFFC9A46B), // ochre
@@ -138,6 +154,7 @@ val LightColors = MizanColors(
     onBrand = Color(0xFFF1EFE6),
     card = Color(0xFFF8F6F0),
     dock = Color(0xFFFBFAF6),
+    track = Color(0xFFE2DFD5),
     courses = listOf(
         Color(0xFF3E6570), // river
         Color(0xFF946C2F), // ochre
@@ -151,75 +168,105 @@ val LightColors = MizanColors(
 )
 
 /**
- * Three voices. Cormorant Garamond (serif) sets what you read as a heading: page titles,
- * the date, section heads, the greeting. IBM Plex Sans sets everything you work with:
- * entries, fields, buttons, labels. IBM Plex Mono sets times, dates, counts and
- * shortcuts, so figures align in columns. Amiri sets the Arabic name, nowhere else.
+ * The type system: every text style in MIZAN, by role. Screens name a role and never set
+ * a family, size, weight or spacing of their own; to change how something reads, change
+ * its role here, and it changes everywhere. [mizanTypography] is the desktop's scale and
+ * [mizanTouchTypography] the phone's: the same roles and voices, sized for the distance.
+ *
+ * Three voices, each with one job:
+ *
+ * - **Cormorant Garamond** (serif) is MIZAN's personality: page titles, section heads, the
+ *   greeting, short asides. Medium and SemiBold, and always upright: it has no italic here,
+ *   and nothing asks for one.
+ * - **IBM Plex Sans** is for work: what you read in a list, what you type, buttons, labels,
+ *   navigation. Regular and Medium.
+ * - **IBM Plex Mono** gives structure to figures: times, dates, counts, durations, so they
+ *   line up. Regular only, used sparingly; emphasis is colour, never weight.
+ *
+ * **Amiri**, a Naskh, sets Arabic (the name ميزان), shaped as Arabic, nowhere else.
+ *
+ * No style may be synthesised: each turns [FontSynthesis] off, so a weight or slant the
+ * font doesn't have falls back to a real one instead of being faked.
  */
 @Immutable
 data class MizanTypography(
-    /** Page title. One per screen. */
+    /** Screen title: Today's day, Tasks, Calendar, Courses, Plan, a course's name. One per screen. */
     val title: TextStyle,
-    /** Titles inside a screen: section heads, dialogs, detail headings. */
+    /** Section title: section heads, a day in a list, sheet and dialog titles. */
     val heading: TextStyle,
+    /** The greeting at the head of the day: upright serif, between a title and a heading. */
+    val greeting: TextStyle,
+    /** A short aside in the serif: empty states, the motto. Upright, quieter than a heading. */
+    val annotation: TextStyle,
+    /** Reading text: task titles in lists, descriptions, rows, settings. */
     val body: TextStyle,
     val bodyStrong: TextStyle,
+    /** Writing: a title being entered or edited (a task, an event, a course), a note. */
+    val entry: TextStyle,
+    /** Controls: button, chip, segment, tab and dock labels. */
+    val control: TextStyle,
     /** Spaced capitals for keys and small headers. Rendered upper-case by its users. */
     val label: TextStyle,
     /** Metadata, hints, secondary lines. */
     val caption: TextStyle,
-    /** Dates, times, counts and shortcuts in mono, so columns align. */
+    /** A caption that leads its line: an event's title in the calendar grid. */
+    val captionStrong: TextStyle,
+    /** Timestamps and figures in mono (dates, times, counts, durations), so columns align. */
     val numeric: TextStyle,
-    /** Large serif: the day in the journal, a course's name on its page, key figures. */
-    val display: TextStyle,
     /** Small mono figures set in a margin ("01", "W51"). */
     val index: TextStyle,
-    /** Italic serif for asides: the greeting, notes in a margin, the motto. */
-    val annotation: TextStyle,
     /** Arabic, for the name ميزان. */
     val arabic: TextStyle,
 )
 
-fun mizanTypography(serif: FontFamily, sans: FontFamily, mono: FontFamily, arabic: FontFamily): MizanTypography {
-    val garamond = TextStyle(fontFamily = serif, fontWeight = FontWeight.Medium)
-    val plex = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal)
-    val plexMono = TextStyle(fontFamily = mono, fontWeight = FontWeight.Normal)
-    return MizanTypography(
+/** The faces, and the rule that none of them is ever faked. */
+private class Voices(serif: FontFamily, sans: FontFamily, mono: FontFamily, arabic: FontFamily) {
+    val garamond = TextStyle(fontFamily = serif, fontWeight = FontWeight.Medium, fontStyle = FontStyle.Normal, fontSynthesis = FontSynthesis.None)
+    val plex = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Normal, fontSynthesis = FontSynthesis.None)
+    val plexMono = TextStyle(fontFamily = mono, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Normal, fontSynthesis = FontSynthesis.None)
+    val amiri = TextStyle(fontFamily = arabic, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Normal, fontSynthesis = FontSynthesis.None)
+}
+
+fun mizanTypography(serif: FontFamily, sans: FontFamily, mono: FontFamily, arabic: FontFamily): MizanTypography = with(Voices(serif, sans, mono, arabic)) {
+    MizanTypography(
         title = garamond.copy(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
         heading = garamond.copy(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
+        greeting = garamond.copy(fontSize = 21.sp, lineHeight = 26.sp),
+        annotation = garamond.copy(fontSize = 16.sp, lineHeight = 21.sp),
         body = plex.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
         bodyStrong = plex.copy(fontSize = 13.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
+        entry = plex.copy(fontSize = 15.sp, lineHeight = 22.sp),
+        control = plex.copy(fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
         label = plex.copy(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.1.sp),
         caption = plex.copy(fontSize = 12.sp, lineHeight = 16.sp),
+        captionStrong = plex.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
         numeric = plexMono.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
-        display = garamond.copy(fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp),
         index = plexMono.copy(fontSize = 10.5.sp, lineHeight = 14.sp, letterSpacing = 0.2.sp),
-        annotation = TextStyle(fontFamily = serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp),
-        arabic = TextStyle(fontFamily = arabic, fontSize = 18.sp, lineHeight = 28.sp),
+        arabic = amiri.copy(fontSize = 18.sp, lineHeight = 28.sp),
     )
 }
 
 /**
- * The same three voices at a phone's reading distance: body at iOS's 16, headings that
- * carry a page, figures large enough to read at a glance. Not the desktop scale enlarged
- * evenly: the serif grows most, so the phone reads as a journal rather than a form.
+ * The same roles at a phone's reading distance: body at iOS's 16, a title that carries a
+ * page without filling it, figures large enough to read at a glance. Not the desktop scale
+ * enlarged evenly: the serif grows most, so the phone reads as a journal rather than a form.
  */
-fun mizanTouchTypography(serif: FontFamily, sans: FontFamily, mono: FontFamily, arabic: FontFamily): MizanTypography {
-    val garamond = TextStyle(fontFamily = serif, fontWeight = FontWeight.Medium)
-    val plex = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal)
-    val plexMono = TextStyle(fontFamily = mono, fontWeight = FontWeight.Normal)
-    return MizanTypography(
-        title = garamond.copy(fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
-        heading = garamond.copy(fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
+fun mizanTouchTypography(serif: FontFamily, sans: FontFamily, mono: FontFamily, arabic: FontFamily): MizanTypography = with(Voices(serif, sans, mono, arabic)) {
+    MizanTypography(
+        title = garamond.copy(fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
+        heading = garamond.copy(fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold),
+        greeting = garamond.copy(fontSize = 26.sp, lineHeight = 31.sp),
+        annotation = garamond.copy(fontSize = 19.sp, lineHeight = 24.sp),
         body = plex.copy(fontSize = 16.sp, lineHeight = 22.sp),
         bodyStrong = plex.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+        entry = plex.copy(fontSize = 17.sp, lineHeight = 24.sp),
+        control = plex.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
         label = plex.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp),
         caption = plex.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
-        numeric = plexMono.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
-        display = garamond.copy(fontSize = 50.sp, lineHeight = 52.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.6).sp),
+        captionStrong = plex.copy(fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
+        numeric = plexMono.copy(fontSize = 13.sp, lineHeight = 18.sp),
         index = plexMono.copy(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.2.sp),
-        annotation = TextStyle(fontFamily = serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = 21.sp, lineHeight = 27.sp),
-        arabic = TextStyle(fontFamily = arabic, fontSize = 20.sp, lineHeight = 30.sp),
+        arabic = amiri.copy(fontSize = 20.sp, lineHeight = 30.sp),
     )
 }
 

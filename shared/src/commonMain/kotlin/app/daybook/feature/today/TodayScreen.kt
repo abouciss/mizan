@@ -314,7 +314,7 @@ internal fun DayLeftLine(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         modifier.padding(start = Spacing.s, top = Spacing.m, bottom = Spacing.s),
-        style = Mizan.type.annotation,
+        style = Mizan.type.body,
         color = Mizan.colors.textSecondary,
         maxLines = 3,
     )

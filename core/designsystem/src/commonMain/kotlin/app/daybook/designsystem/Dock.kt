@@ -149,7 +149,7 @@ private fun DockButton(item: DockItem, open: Boolean, named: Boolean, onClick: (
                 Text(
                     item.label,
                     Modifier.padding(start = 7.dp),
-                    style = Mizan.type.bodyStrong.copy(fontSize = Mizan.type.caption.fontSize),
+                    style = Mizan.type.control,
                     color = ink,
                     maxLines = 1,
                 )

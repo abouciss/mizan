@@ -403,7 +403,7 @@ private fun AddCourseSheet(viewModel: CoursesViewModel, onDismiss: () -> Unit, o
     val submit = { if (name.text.isNotBlank() && viewModel.add(name.text, code.text, instructor.text)) onAdded() }
     Sheet(onDismiss = onDismiss, title = "New course") {
         SheetLabel("Name")
-        TextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = "e.g. Linear Algebra", capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next, keepKeyboard = true)
+        TextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = "e.g. Linear Algebra", style = Mizan.type.entry, capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next, keepKeyboard = true)
         SheetLabel("Code")
         TextField(code, { code = it }, Modifier.fillMaxWidth(), placeholder = "e.g. MATH 221 (optional)", capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next, keepKeyboard = true)
         SheetLabel("Instructor")

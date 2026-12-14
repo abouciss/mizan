@@ -26,7 +26,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -116,7 +115,8 @@ fun TaskDetails(
             key = task.id to task.title,
             initial = task.title,
             placeholder = "Title",
-            style = Mizan.type.heading.copy(fontWeight = FontWeight.SemiBold),
+            style = Mizan.type.entry,
+            wrap = true,
             onDone = onDone,
         ) { text ->
             if (text.isBlank()) reject("A task needs a title.") else interactions.update(task.copy(title = text))
@@ -262,7 +262,8 @@ private fun TouchTaskDetails(
                 key = task.id to task.title,
                 initial = task.title,
                 placeholder = "Title",
-                style = Mizan.type.heading,
+                style = Mizan.type.entry,
+                wrap = true,
                 onDone = onDone,
             ) { text ->
                 if (text.isBlank()) reject("A task needs a title.") else interactions.update(task.copy(title = text))
@@ -453,6 +454,8 @@ internal fun CommitField(
     style: androidx.compose.ui.text.TextStyle = Mizan.type.body,
     textColor: androidx.compose.ui.graphics.Color = Mizan.colors.textPrimary,
     singleLine: Boolean = true,
+    /** One line that wraps, for a title: see [TextField]'s wrap. */
+    wrap: Boolean = false,
     enabled: Boolean = true,
     preview: ((String) -> String?)? = null,
     /** Friendlier text shown while the field isn't being edited, e.g. "Tue 15 Dec". */
@@ -478,6 +481,7 @@ internal fun CommitField(
             style = style,
             textColor = textColor,
             singleLine = singleLine,
+            wrap = wrap,
             onSubmit = { commit(); onDone() },
             onCancel = { value = TextFieldValue(initial, TextRange(initial.length)); onDone() },
             modifier = Modifier.weight(1f).onFocusChanged {

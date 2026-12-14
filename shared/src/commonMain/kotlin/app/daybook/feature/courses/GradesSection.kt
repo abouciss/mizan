@@ -271,7 +271,7 @@ private fun GradeRow(grade: Grade, today: LocalDate, compact: Boolean, onEdit: (
         Text(grade.title, Modifier.weight(1f))
         if (!compact) Text(formatDate(grade.date, today).substringAfter(' '), Modifier.width(DateColumn), style = numeric, color = colors.textTertiary)
         Cell(ScoreColumn, formatScore(grade.score, grade.outOf), numeric, colors.textSecondary)
-        Cell(PercentColumn, formatPercent(grade.percent), numeric.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), colors.textPrimary)
+        Cell(PercentColumn, formatPercent(grade.percent), numeric, colors.textPrimary)
         Cell(WeightColumn, formatNumber(grade.weight) + "%", numeric, colors.textTertiary)
         Cell(
             ClassColumn,

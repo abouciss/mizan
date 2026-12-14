@@ -19,15 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.daybook.designsystem.Mizan
 import app.daybook.designsystem.asFill
 import app.daybook.designsystem.courseColor
-import app.daybook.designsystem.Glyph
-import app.daybook.designsystem.GlyphIcon
 import app.daybook.designsystem.Radius
 import app.daybook.designsystem.Spacing
 import app.daybook.designsystem.Stroke
@@ -83,7 +80,7 @@ internal fun EventBlock(
     val look = look(occurrence)
     val time = formatOccurrenceTime(occurrence)
     val timeColor = if (conflict) colors.danger else colors.textSecondary
-    val titleStyle = Mizan.type.caption.copy(fontWeight = if (look.strong) FontWeight.SemiBold else FontWeight.Medium)
+    val titleStyle = Mizan.type.captionStrong
     Box(
         modifier
             .clip(Shape)
@@ -155,7 +152,7 @@ internal fun EventLine(occurrence: EventOccurrence, selected: Boolean, conflict:
         }
         Text(
             occurrence.title,
-            style = Mizan.type.caption.copy(fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal),
+            style = if (strong) Mizan.type.captionStrong else Mizan.type.caption,
             color = colors.textPrimary,
         )
     }
